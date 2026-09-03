@@ -1,0 +1,36 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../data/models/attendance_model.dart';
+import '../data/models/cohort_model.dart';
+import '../data/models/trainer_model.dart';
+import '../data/repositories/attendance_repository.dart';
+import '../data/repositories/cohort_repository.dart';
+import '../data/repositories/trainer_repository.dart';
+import 'auth_provider.dart';
+
+// Repository providers. Cohorts and attendance are primarily written here
+// (trainer roster/attendance-marking flows) and imported elsewhere (staff
+// cohort assignment, student progress views) rather than redeclared.
+final trainerRepositoryProvider = Provider<TrainerRepository>((ref) => TrainerRepository());
+final cohortRepositoryProvider = Provider<CohortRepository>((ref) => CohortRepository());
+final attendanceRepositoryProvider = Provider<AttendanceRepository>((ref) => AttendanceRepository());
+
+/// The [TrainerModel] for the currently signed-in user.
+final currentTrainerProvider = StreamProvider<TrainerModel?>((ref) {
+  final user = ref.watch(authStateChangesProvider).value;
+  if (user == null) return Stream.value(null);
+  return ref.watch(trainerRepositoryProvider).watchById(user.uid);
+});
+
+/// Cohorts assigned to the signed-in trainer, for their home/roster screens.
+final myCohortsProvider = StreamProvider<List<CohortModel>>((ref) {
+  final user = ref.watch(authStateChangesProvider).value;
+  if (user == null) return Stream.value(const []);
+  return ref.watch(cohortRepositoryProvider).watchByTrainer(user.uid);
+});
+
+/// Attendance records for a given student, used on both trainer grading
+/// screens and the student's own progress view.
+final studentAttendanceProvider = StreamProvider.family<List<AttendanceModel>, String>((ref, studentId) {
+  return ref.watch(attendanceRepositoryProvider).watchByStudent(studentId);
+});

@@ -1,0 +1,139 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+/// Enrollment lifecycle status for a student within their current track.
+enum EnrollmentStatus {
+  active,
+  completed,
+  droppedOut,
+  alumni;
+
+  static EnrollmentStatus fromString(String value) {
+    return EnrollmentStatus.values.firstWhere(
+      (e) => e.name == value,
+      orElse: () => EnrollmentStatus.active,
+    );
+  }
+}
+
+/// A student/trainee (and, once graduated, alumni) profile.
+///
+/// [enrolledTracks] holds the ids of every [TrainingModel] the student has
+/// ever been enrolled in, supporting multi-track history (e.g. a student who
+/// completed "Frontend" and later joined "Data Analysis"). [currentCohortId]
+/// is null once a student has no active cohort (e.g. between programs).
+class StudentModel {
+  const StudentModel({
+    required this.id,
+    required this.name,
+    required this.email,
+    required this.phone,
+    required this.enrolledTracks,
+    this.currentCohortId,
+    this.profilePhotoUrl,
+    this.status = EnrollmentStatus.active,
+    this.gender,
+    this.dateOfBirth,
+    this.city,
+    this.highestEducation,
+    this.isEmployed,
+    this.employer,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String name;
+  final String email;
+  final String phone;
+
+  /// Ids of every [TrainingModel] track this student has been enrolled in.
+  final List<String> enrolledTracks;
+
+  final String? currentCohortId;
+  final String? profilePhotoUrl;
+  final EnrollmentStatus status;
+
+  final String? gender;
+  final DateTime? dateOfBirth;
+  final String? city;
+  final String? highestEducation;
+
+  /// Post-graduation employment tracking, shown on the alumni wall.
+  final bool? isEmployed;
+  final String? employer;
+
+  final DateTime createdAt;
+
+  factory StudentModel.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
+    final data = doc.data()!;
+    return StudentModel(
+      id: doc.id,
+      name: data['name'] as String? ?? '',
+      email: data['email'] as String? ?? '',
+      phone: data['phone'] as String? ?? '',
+      enrolledTracks: List<String>.from(data['enrolledTracks'] as List? ?? const []),
+      currentCohortId: data['currentCohortId'] as String?,
+      profilePhotoUrl: data['profilePhotoUrl'] as String?,
+      status: EnrollmentStatus.fromString(data['status'] as String? ?? 'active'),
+      gender: data['gender'] as String?,
+      dateOfBirth: (data['dateOfBirth'] as Timestamp?)?.toDate(),
+      city: data['city'] as String?,
+      highestEducation: data['highestEducation'] as String?,
+      isEmployed: data['isEmployed'] as bool?,
+      employer: data['employer'] as String?,
+      createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+    );
+  }
+
+  Map<String, dynamic> toFirestore() {
+    return {
+      'name': name,
+      'email': email,
+      'phone': phone,
+      'enrolledTracks': enrolledTracks,
+      'currentCohortId': currentCohortId,
+      'profilePhotoUrl': profilePhotoUrl,
+      'status': status.name,
+      'gender': gender,
+      'dateOfBirth': dateOfBirth == null ? null : Timestamp.fromDate(dateOfBirth!),
+      'city': city,
+      'highestEducation': highestEducation,
+      'isEmployed': isEmployed,
+      'employer': employer,
+      'createdAt': Timestamp.fromDate(createdAt),
+    };
+  }
+
+  StudentModel copyWith({
+    String? name,
+    String? email,
+    String? phone,
+    List<String>? enrolledTracks,
+    String? currentCohortId,
+    String? profilePhotoUrl,
+    EnrollmentStatus? status,
+    String? gender,
+    DateTime? dateOfBirth,
+    String? city,
+    String? highestEducation,
+    bool? isEmployed,
+    String? employer,
+  }) {
+    return StudentModel(
+      id: id,
+      name: name ?? this.name,
+      email: email ?? this.email,
+      phone: phone ?? this.phone,
+      enrolledTracks: enrolledTracks ?? this.enrolledTracks,
+      currentCohortId: currentCohortId ?? this.currentCohortId,
+      profilePhotoUrl: profilePhotoUrl ?? this.profilePhotoUrl,
+      status: status ?? this.status,
+      gender: gender ?? this.gender,
+      dateOfBirth: dateOfBirth ?? this.dateOfBirth,
+      city: city ?? this.city,
+      highestEducation: highestEducation ?? this.highestEducation,
+      isEmployed: isEmployed ?? this.isEmployed,
+      employer: employer ?? this.employer,
+      createdAt: createdAt,
+    );
+  }
+}

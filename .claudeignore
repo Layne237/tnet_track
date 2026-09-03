@@ -1,0 +1,22 @@
+# Build artifacts
+build/
+.dart_tool/
+
+# Binary assets (images/icons/fonts) - metadata in pubspec.yaml is enough
+# context; the binary contents aren't useful to read.
+assets/**/*.png
+assets/**/*.jpg
+assets/**/*.jpeg
+assets/**/*.gif
+assets/**/*.webp
+assets/**/*.svg
+assets/**/*.ico
+assets/**/*.ttf
+assets/**/*.otf
+assets/**/*.woff
+assets/**/*.woff2
+
+# Secrets
+.env
+.env.*
+*.env

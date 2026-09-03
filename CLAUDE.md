@@ -1,0 +1,114 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project state
+
+**TNET TRACK** is a Flutter mobile app: a Training & Alumni Management System for **THE NET**, a
+digital skills training center in Douala, Cameroon. The project has a complete folder/routing/theme
+scaffold in place (see Architecture below) but individual screens are still stub placeholders
+(`EmptyState` with a "not built yet" message) — screens get built out one at a time in follow-up work.
+
+There is no `.git` repository initialized in this directory.
+
+### Roles
+
+Six user roles, each with its own dashboard/flow:
+- **Super Admin** — institution-wide analytics, trainer/staff management, training-programs management.
+- **Staff / Coordinator** — reviews applications, assigns students to cohorts, posts announcements.
+- **Trainer** — manages assigned cohorts: roster, attendance marking, materials upload, grading.
+- **Student / Trainee** — views their cohort/module/curriculum timeline, attendance, materials,
+  announcements, and certificate.
+- **Prospective Student (public, no login)** — browses trainings and submits applications.
+- **Alumni** — a post-graduation student state (see `EnrollmentStatus.alumni`); shares the student
+  flow/home.
+
+### Screen flows (32 screens total)
+
+| Flow | Count | Route prefix |
+|---|---|---|
+| Auth | 5 | `/login`, `/signup`, `/onboarding`, `/splash`, `/role-redirect` |
+| Public | 4 | `/` (browse), `/programs/:trainingId`, `/programs/:trainingId/apply`, `/apply/confirmation/:code` |
+| Student | 6 | `/student/*` |
+| Trainer | 5 | `/trainer/*` |
+| Staff | 5 | `/staff/*` |
+| Admin | 5 | `/admin/*` |
+| Shared/cross-cutting | 2 | `/notifications`, `/settings` |
+
+Route names/paths are centralized in `AppRoutes` ([lib/core/routing/app_router.dart](lib/core/routing/app_router.dart)).
+
+### Design reference
+
+- [design/README.md](design/README.md) explains what goes in `design/` — exported Claude Design
+  HTML/PDF screens, to be treated as the source of truth for layout/copy/flow once added.
+- Until a design export exists for a given screen, build from the design-system values below plus
+  the shared widgets in `lib/shared/widgets/`.
+
+The UI is bilingual (English / Français) — see the Settings screen and `Language` in the design
+prototype vocabulary.
+
+## Commands
+
+Standard Flutter CLI workflow (run from the repository root):
+
+```
+flutter pub get                    # install/sync dependencies (run after editing pubspec.yaml)
+flutter run                        # run the app on a connected device/emulator or Chrome
+flutter run -d windows             # run natively on Windows (this dev machine)
+flutter run -d chrome              # run in a browser
+flutter test                       # run all tests
+flutter test test/widget_test.dart # run a single test file
+flutter analyze                    # static analysis / lint check (uses analysis_options.yaml)
+flutter build windows              # produce a release Windows build
+flutter build apk / build ios / build web   # platform release builds
+```
+
+No custom build/lint/test tooling beyond the standard Flutter SDK commands — `analysis_options.yaml`
+just includes the stock `flutter_lints` rule set with no overrides.
+
+**Firebase is not yet connected** — `lib/main.dart` calls `Firebase.initializeApp()` without options.
+Run `flutterfire configure` to generate `lib/firebase_options.dart` and wire it in before the app can
+actually reach Firestore/Auth/Storage at runtime.
+
+## Architecture
+
+- **State management**: Riverpod (`flutter_riverpod`). Providers live in `lib/providers/`, one file
+  per role (`auth_provider.dart`, `student_provider.dart`, `trainer_provider.dart`,
+  `staff_provider.dart`, `admin_provider.dart`). Each repository provider (e.g.
+  `cohortRepositoryProvider`, `trainingRepositoryProvider`) is declared exactly **once**, in whichever
+  provider file "owns" that data primarily, and imported from the others — don't redeclare a
+  repository provider in a second file.
+- **Routing**: `go_router`, configured in `lib/core/routing/app_router.dart` via `routerProvider`
+  (a Riverpod `Provider<GoRouter>`). Role-based redirect logic lives in the router's `redirect`
+  callback: it resolves the signed-in user's role from Firestore (`getUserRole`) and sends them to
+  `AppRoutes.homeRouteFor(role)`. Unauthenticated users are confined to public/auth routes;
+  `/student`, `/trainer`, `/staff`, `/admin` prefixes require sign-in.
+- **Backend**: Firebase — `firebase_auth` (email/password), `cloud_firestore`, `firebase_storage`.
+  `lib/data/services/firestore_service.dart` is a generic `FirestoreService<T>` CRUD/query wrapper
+  that each repository in `lib/data/repositories/` instantiates with its model's
+  `fromFirestore`/`toFirestore`. Collection names are centralized in
+  `AppConstants` ([lib/core/constants/app_constants.dart](lib/core/constants/app_constants.dart)).
+  There's no separate `UserModel` — role is stored directly on a `users/{uid}` document
+  (`{email, fullName, role}`) and read via `AuthService.getUserRole`.
+- **Data models** (`lib/data/models/`): `StudentModel`, `TrainerModel`, `CohortModel` (a scheduled run
+  of a track), `TrainingModel` (the track/program itself, with embedded `TrainingModuleItem`
+  curriculum entries), `AttendanceModel`, `CertificateModel`, `ApplicationModel` (prospective-student
+  applications, pre-account). `StudentModel.enrolledTracks` is a list of training ids, supporting a
+  student who has been enrolled in more than one track over time.
+- **Feature folders** (`lib/features/<flow>/`): each has `screens/` and `widgets/`; `auth/` also has
+  `auth_service.dart` (app-level auth orchestration wrapping `FirebaseAuthService` + role lookup —
+  distinct from the low-level `lib/data/services/firebase_auth_service.dart`).
+- **Design system** (`lib/core/theme/`): `AppColors` (primary `#0EA5E9`, secondary `#1F2937`,
+  background `#F9FAFB`, surface `#FFFFFF`, success/warning/error), `AppTextStyles` (Inter via
+  `google_fonts`, bold headings, generous line height), and in `app_theme.dart`: `AppRadius`
+  (12–16px scale, `.card`/`.button` = 14), `AppShadows.card` (the only elevated surface — everything
+  else is flat), and `AppSpacing`. `AppTheme.light` wires all of this into one `ThemeData`; there is
+  no dark theme yet.
+- **Shared widgets** (`lib/shared/widgets/`): `PrimaryButton`/`SecondaryButton` (loading-state aware),
+  `StatusBadge` (takes an `AppStatus` enum: success/pending/error/neutral), `AppProgressBar` /
+  `AppProgressRing` (linear and ring progress, e.g. course completion vs. dashboard KPIs),
+  `EmptyState` (icon + message + optional action — used as the placeholder body for every unbuilt
+  screen), `AppCard` (the base shadowed surface). Build new screens out of these rather than
+  one-off `Container`/`ElevatedButton` styling.
+- Platform scaffolding exists for android, ios, linux, macos, web, and windows (all generated by
+  `flutter create` and largely untouched) — the app is multi-platform by default.
