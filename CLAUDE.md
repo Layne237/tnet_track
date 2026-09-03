@@ -9,8 +9,6 @@ digital skills training center in Douala, Cameroon. The project has a complete f
 scaffold in place (see Architecture below) but individual screens are still stub placeholders
 (`EmptyState` with a "not built yet" message) — screens get built out one at a time in follow-up work.
 
-There is no `.git` repository initialized in this directory.
-
 ### Roles
 
 Six user roles, each with its own dashboard/flow:
@@ -66,9 +64,16 @@ flutter build apk / build ios / build web   # platform release builds
 No custom build/lint/test tooling beyond the standard Flutter SDK commands — `analysis_options.yaml`
 just includes the stock `flutter_lints` rule set with no overrides.
 
-**Firebase is not yet connected** — `lib/main.dart` calls `Firebase.initializeApp()` without options.
-Run `flutterfire configure` to generate `lib/firebase_options.dart` and wire it in before the app can
-actually reach Firestore/Auth/Storage at runtime.
+**Firebase is not yet connected** — `lib/main.dart` calls `Firebase.initializeApp()` without options,
+wrapped in a try/catch so a fresh `flutter run` still boots and works normally as a signed-out user
+even though that call fails. `FirebaseAuthService`, `AuthService`, and `StorageService` each check
+`Firebase.apps.isNotEmpty` at construction and degrade gracefully (null `currentUser`, `getUserRole`
+returns null, streams emit null) instead of throwing — reads are safe with no Firebase configured;
+writes (sign in/up, storage upload) throw a clear `StateError` only if actually invoked. Run
+`flutterfire configure` to generate `lib/firebase_options.dart` and wire it in before the app can
+actually reach Firestore/Auth/Storage at runtime. `FirestoreService`/the `data/repositories/*` classes
+do **not** have this guard yet — they'll throw if used before Firebase is configured, but nothing
+currently reachable in the UI calls them (all repository-backed screens are still stubs).
 
 ## Architecture
 

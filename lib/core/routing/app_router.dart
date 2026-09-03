@@ -147,16 +147,20 @@ const _authOnlyPaths = ['/login', '/signup', '/onboarding', '/role-redirect'];
 final routerProvider = Provider<GoRouter>((ref) {
   final authService = ref.watch(authServiceProvider);
 
-  return GoRouter(
+  // Declared before the GoRouter it holds so `redirect` can reference the
+  // router itself via this closure. `GoRouter.of(context)` is NOT reliable
+  // here — the `context` a redirect callback receives isn't guaranteed to
+  // already sit under this router's own InheritedWidget (e.g. the very
+  // first redirect, before any route has built), so it can throw "No
+  // GoRouter found in context".
+  late final GoRouter router;
+
+  router = GoRouter(
     initialLocation: '/splash',
     refreshListenable: GoRouterRefreshStream(authService.authStateChanges),
     redirect: (context, state) async {
       final path = state.matchedLocation;
       if (path == '/splash') return null;
-
-      // Captured before any `await` so resolving a redirect target below
-      // never touches `context` across an async gap.
-      final router = GoRouter.of(context);
 
       final user = authService.currentUser;
       final isLoggedIn = user != null;
@@ -379,6 +383,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
+
+  return router;
 });
 
 /// Bridges a [Stream] (Firebase auth state) into a [Listenable] so
