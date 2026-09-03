@@ -117,6 +117,24 @@ class AppRoutes {
         return browseTrainings;
     }
   }
+
+  /// Top-level path prefix for a role's protected flow, used to detect
+  /// cross-role access to another flow's routes.
+  static String homePathPrefixFor(UserRole role) {
+    switch (role) {
+      case UserRole.student:
+      case UserRole.alumni:
+        return '/student';
+      case UserRole.trainer:
+        return '/trainer';
+      case UserRole.staff:
+        return '/staff';
+      case UserRole.superAdmin:
+        return '/admin';
+      case UserRole.prospectiveStudent:
+        return '/';
+    }
+  }
 }
 
 /// Route path prefixes that require an authenticated session.
@@ -136,6 +154,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       final path = state.matchedLocation;
       if (path == '/splash') return null;
 
+      // Captured before any `await` so resolving a redirect target below
+      // never touches `context` across an async gap.
+      final router = GoRouter.of(context);
+
       final user = authService.currentUser;
       final isLoggedIn = user != null;
       final isProtected = _protectedPrefixes.any(path.startsWith);
@@ -151,16 +173,16 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       if (isAuthOnly) {
         if (role == null) return null; // still provisioning; stay put
-        return '/${AppRoutes.homeRouteFor(role)}'.replaceFirst('//', '/');
+        return router.namedLocation(AppRoutes.homeRouteFor(role));
       }
 
       if (isProtected && role != null) {
-        final expectedPrefix = '/${path.split('/')[1]}';
-        final homePrefix = '/${AppRoutes.homeRouteFor(role).replaceAll(RegExp('Home\$'), '').toLowerCase()}';
-        // Only block outright cross-role access; same-flow sub-routes
-        // (e.g. /student/progress) are left alone.
-        if (!path.startsWith(homePrefix) && _protectedPrefixes.contains(expectedPrefix) == false) {
-          return null;
+        final currentPrefix = '/${path.split('/')[1]}';
+        final homePrefix = AppRoutes.homePathPrefixFor(role);
+        // Block cross-role access (e.g. a student hitting /trainer/home);
+        // same-flow sub-routes (e.g. /student/progress) are left alone.
+        if (currentPrefix != homePrefix) {
+          return router.namedLocation(AppRoutes.homeRouteFor(role));
         }
       }
 

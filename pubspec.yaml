@@ -59,6 +59,9 @@ dependencies:
   # Date/number formatting
   intl: ^0.20.2
 
+  # Local key-value storage (e.g. onboarding-seen flag)
+  shared_preferences: ^2.3.5
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
