@@ -105,7 +105,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   controller: _emailController,
                   keyboardType: TextInputType.emailAddress,
                   validator: (value) => Validators.required(value, fieldName: 'Email or phone'),
-                  decoration: _inputDecoration(hint: 'you@example.com'),
+                  decoration: _inputDecoration(hint: 'you@example.com', icon: Icons.mail_outline),
                 ),
                 const SizedBox(height: 20),
 
@@ -116,7 +116,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   controller: _passwordController,
                   obscureText: _obscurePassword,
                   validator: Validators.password,
-                  decoration: _inputDecoration(hint: '••••••••').copyWith(
+                  decoration: _inputDecoration(hint: '••••••••', icon: Icons.lock_outline).copyWith(
                     suffixIcon: IconButton(
                       icon: Icon(
                         _obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined,
@@ -170,10 +170,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     );
   }
 
-  InputDecoration _inputDecoration({required String hint}) {
+  InputDecoration _inputDecoration({required String hint, IconData? icon}) {
     return InputDecoration(
       hintText: hint,
       hintStyle: AppTextStyles.bodyMedium.copyWith(color: AppColors.textSecondary),
+      prefixIcon: icon == null ? null : Icon(icon, color: AppColors.textSecondary),
       filled: true,
       fillColor: AppColors.surface,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
