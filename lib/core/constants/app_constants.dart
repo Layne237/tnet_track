@@ -8,6 +8,10 @@ class AppConstants {
   static const String organizationName = 'THE NET';
   static const String organizationCity = 'Douala, Cameroon';
 
+  /// THE NET's logo mark (white artwork, transparent background) — use via
+  /// the [AppLogo] shared widget rather than `Image.asset` directly.
+  static const String logoAssetPath = 'assets/images/tnet_track_logo.png';
+
   // Firestore collection names.
   static const String usersCollection = 'users';
   static const String studentsCollection = 'students';

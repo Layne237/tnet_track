@@ -11,6 +11,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../providers/auth_provider.dart';
+import '../../../shared/widgets/app_logo.dart';
 
 /// SharedPreferences key remembering whether the onboarding carousel has
 /// already been shown to this device.
@@ -71,7 +72,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
               Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const _LogoMark(),
+                  const AppLogo(size: 132),
                   const SizedBox(height: AppSpacing.lg),
                   Column(
                     children: [
@@ -109,29 +110,6 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// Placeholder mark for THE NET's logo. Swap for the real logo asset once
-/// it's added to assets/images/ (see design/README.md).
-class _LogoMark extends StatelessWidget {
-  const _LogoMark();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 84,
-      height: 84,
-      decoration: BoxDecoration(
-        color: AppColors.textOnPrimary.withValues(alpha: 0.16),
-        shape: BoxShape.circle,
-      ),
-      child: Icon(
-        Icons.hub_outlined,
-        size: 44,
-        color: AppColors.textOnPrimary.withValues(alpha: 0.97),
       ),
     );
   }
