@@ -13,10 +13,6 @@ import '../../../core/theme/app_theme.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../shared/widgets/app_logo.dart';
 
-/// SharedPreferences key remembering whether the onboarding carousel has
-/// already been shown to this device.
-const onboardingSeenPrefKey = 'onboarding_seen';
-
 /// Minimum time the branded splash stays visible, regardless of how fast
 /// auth/onboarding-flag resolution finishes.
 const _minimumSplashDuration = Duration(seconds: 2);
@@ -46,7 +42,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
       SharedPreferences.getInstance(),
     ]);
     final prefs = results[1] as SharedPreferences;
-    final onboardingSeen = prefs.getBool(onboardingSeenPrefKey) ?? false;
+    final onboardingSeen = prefs.getBool(AppConstants.onboardingSeenPrefKey) ?? false;
     final isLoggedIn = ref.read(authServiceProvider).currentUser != null;
 
     if (!mounted) return;

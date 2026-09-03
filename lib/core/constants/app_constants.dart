@@ -28,6 +28,10 @@ class AppConstants {
   static const String materialsPath = 'materials';
   static const String certificatesPath = 'certificates';
 
+  // SharedPreferences keys.
+  /// Whether the onboarding carousel has already been shown on this device.
+  static const String onboardingSeenPrefKey = 'onboarding_seen';
+
   // Misc.
   static const Duration defaultAnimationDuration = Duration(milliseconds: 250);
   static const int paginationPageSize = 20;

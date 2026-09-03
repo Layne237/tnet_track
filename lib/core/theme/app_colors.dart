@@ -7,6 +7,10 @@ class AppColors {
   static const Color primary = Color(0xFF0EA5E9);
   static const Color primaryDark = Color(0xFF0284C7);
   static const Color primaryDarker = Color(0xFF075985);
+
+  /// Light tint of [primary], used behind icon marks (e.g. onboarding).
+  static const Color primarySoft = Color(0xFFE0F2FE);
+
   static const Color secondary = Color(0xFF1F2937);
 
   static const Color background = Color(0xFFF9FAFB);
