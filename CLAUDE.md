@@ -94,7 +94,7 @@ currently reachable in the UI calls them (all repository-backed screens are stil
   `fromFirestore`/`toFirestore`. Collection names are centralized in
   `AppConstants` ([lib/core/constants/app_constants.dart](lib/core/constants/app_constants.dart)).
   There's no separate `UserModel` — role is stored directly on a `users/{uid}` document
-  (`{email, fullName, role}`) and read via `AuthService.getUserRole`.
+  (`{email, fullName, phone, role}`) and read via `AuthService.getUserRole`.
 - **Data models** (`lib/data/models/`): `StudentModel`, `TrainerModel`, `CohortModel` (a scheduled run
   of a track), `TrainingModel` (the track/program itself, with embedded `TrainingModuleItem`
   curriculum entries), `AttendanceModel`, `CertificateModel`, `ApplicationModel` (prospective-student

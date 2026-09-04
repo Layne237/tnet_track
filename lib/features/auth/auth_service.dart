@@ -60,6 +60,7 @@ class AuthService {
     required String email,
     required String password,
     required String fullName,
+    String? phone,
   }) async {
     final credential = await _firebaseAuthService.createUserWithEmailAndPassword(
       email: email,
@@ -71,6 +72,7 @@ class AuthService {
       await firestore.collection(AppConstants.usersCollection).doc(user.uid).set({
         'email': email,
         'fullName': fullName,
+        'phone': phone,
         'role': UserRole.student.name,
         'createdAt': Timestamp.now(),
       });
