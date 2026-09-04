@@ -14,6 +14,11 @@ import '../../shared/models/user_role.dart';
 /// configured yet: [getUserRole] returns null instead of throwing, since
 /// [currentUser] is already null in that case and callers shouldn't reach
 /// this with a real uid until Firebase is actually connected.
+///
+/// Note: the Riverpod provider for this class (`authServiceProvider`) lives
+/// in `lib/providers/auth_provider.dart`, not here — don't redeclare it in
+/// this file. Router redirect logic and `currentUserRoleProvider` both
+/// depend on [getUserRole] existing on this class.
 class AuthService {
   AuthService({
     FirebaseAuthService? firebaseAuthService,
