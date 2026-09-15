@@ -35,6 +35,13 @@ class ApplicationRepository {
 
   Future<void> create(String id, ApplicationModel application) => _service.set(id, application);
 
+  /// Submits a new application from the public application form, letting
+  /// Firestore generate the document id. Returns the created doc's id.
+  Future<String> submit(ApplicationModel application) async {
+    final ref = await _service.add(application);
+    return ref.id;
+  }
+
   Future<void> update(String id, Map<String, dynamic> data) => _service.update(id, data);
 
   Future<void> delete(String id) => _service.delete(id);

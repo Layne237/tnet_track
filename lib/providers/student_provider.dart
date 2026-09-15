@@ -1,12 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/models/certificate_model.dart';
+import '../data/models/cohort_model.dart';
 import '../data/models/student_model.dart';
 import '../data/models/training_model.dart';
 import '../data/repositories/certificate_repository.dart';
 import '../data/repositories/student_repository.dart';
 import '../data/repositories/training_repository.dart';
 import 'auth_provider.dart';
+import 'trainer_provider.dart' show cohortRepositoryProvider;
 
 // Repository providers. Trainings and certificates are primarily read here
 // (student browsing / "my certificates"), and imported elsewhere (public
@@ -31,6 +33,12 @@ final allTrainingsProvider = StreamProvider<List<TrainingModel>>((ref) {
 /// A single track by id, for the public program detail screen.
 final trainingByIdProvider = StreamProvider.family<TrainingModel?, String>((ref, trainingId) {
   return ref.watch(trainingRepositoryProvider).watchById(trainingId);
+});
+
+/// Cohorts scheduled for a given track, for the public application form's
+/// cohort-preference step.
+final cohortsByTrainingProvider = StreamProvider.family<List<CohortModel>, String>((ref, trainingId) {
+  return ref.watch(cohortRepositoryProvider).watchByTraining(trainingId);
 });
 
 /// Certificates belonging to the signed-in student.
