@@ -28,6 +28,11 @@ final allTrainingsProvider = StreamProvider<List<TrainingModel>>((ref) {
   return ref.watch(trainingRepositoryProvider).watchPublished();
 });
 
+/// A single track by id, for the public program detail screen.
+final trainingByIdProvider = StreamProvider.family<TrainingModel?, String>((ref, trainingId) {
+  return ref.watch(trainingRepositoryProvider).watchById(trainingId);
+});
+
 /// Certificates belonging to the signed-in student.
 final myCertificatesProvider = StreamProvider<List<CertificateModel>>((ref) {
   final user = ref.watch(authStateChangesProvider).value;
