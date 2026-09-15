@@ -29,6 +29,12 @@ final myCohortsProvider = StreamProvider<List<CohortModel>>((ref) {
   return ref.watch(cohortRepositoryProvider).watchByTrainer(user.uid);
 });
 
+/// A single trainer by id, for displaying a trainer's name on cohort cards
+/// (e.g. the student dashboard's "with {trainer name}" line).
+final trainerByIdProvider = StreamProvider.family<TrainerModel?, String>((ref, trainerId) {
+  return ref.watch(trainerRepositoryProvider).watchById(trainerId);
+});
+
 /// Attendance records for a given student, used on both trainer grading
 /// screens and the student's own progress view.
 final studentAttendanceProvider = StreamProvider.family<List<AttendanceModel>, String>((ref, studentId) {

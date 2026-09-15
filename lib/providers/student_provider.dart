@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/models/attendance_model.dart';
 import '../data/models/certificate_model.dart';
 import '../data/models/cohort_model.dart';
 import '../data/models/student_model.dart';
@@ -8,7 +9,7 @@ import '../data/repositories/certificate_repository.dart';
 import '../data/repositories/student_repository.dart';
 import '../data/repositories/training_repository.dart';
 import 'auth_provider.dart';
-import 'trainer_provider.dart' show cohortRepositoryProvider;
+import 'trainer_provider.dart' show cohortRepositoryProvider, studentAttendanceProvider;
 
 // Repository providers. Trainings and certificates are primarily read here
 // (student browsing / "my certificates"), and imported elsewhere (public
@@ -46,4 +47,52 @@ final myCertificatesProvider = StreamProvider<List<CertificateModel>>((ref) {
   final user = ref.watch(authStateChangesProvider).value;
   if (user == null) return Stream.value(const []);
   return ref.watch(certificateRepositoryProvider).watchByStudent(user.uid);
+});
+
+/// The signed-in student's current cohort, or null while between programs
+/// (see [StudentModel.currentCohortId]).
+final currentCohortProvider = StreamProvider<CohortModel?>((ref) {
+  final student = ref.watch(currentStudentProvider).valueOrNull;
+  final cohortId = student?.currentCohortId;
+  if (cohortId == null) return Stream.value(null);
+  return ref.watch(cohortRepositoryProvider).watchById(cohortId);
+});
+
+/// Curriculum-modules-covered vs. total, for the dashboard's track progress
+/// bar. There's no per-student "completed modules" field on [CohortModel]
+/// or [StudentModel] — this derives it from attended [AttendanceModel]
+/// records (present/late) that reference a module, against the track's
+/// full curriculum length.
+class TrackProgress {
+  const TrackProgress({required this.completedModules, required this.totalModules});
+
+  final int completedModules;
+  final int totalModules;
+
+  double get ratio => totalModules == 0 ? 0 : completedModules / totalModules;
+}
+
+final myTrackProgressProvider = Provider<TrackProgress?>((ref) {
+  final student = ref.watch(currentStudentProvider).valueOrNull;
+  final cohort = ref.watch(currentCohortProvider).valueOrNull;
+  if (student == null || cohort == null) return null;
+
+  final training = ref.watch(trainingByIdProvider(cohort.trainingId)).valueOrNull;
+  if (training == null) return null;
+
+  final attendance = ref.watch(studentAttendanceProvider(student.id)).valueOrNull ?? const [];
+  final attendedModuleIds = attendance
+      .where(
+        (a) =>
+            a.cohortId == cohort.id &&
+            a.moduleId != null &&
+            (a.status == AttendanceStatus.present || a.status == AttendanceStatus.late),
+      )
+      .map((a) => a.moduleId!)
+      .toSet();
+
+  return TrackProgress(
+    completedModules: attendedModuleIds.length,
+    totalModules: training.curriculum.length,
+  );
 });

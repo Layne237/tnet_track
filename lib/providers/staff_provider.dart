@@ -1,14 +1,24 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/models/announcement_model.dart';
 import '../data/models/application_model.dart';
 import '../data/models/student_model.dart';
+import '../data/repositories/announcement_repository.dart';
 import '../data/repositories/application_repository.dart';
 import 'student_provider.dart';
 
-// Repository provider. Applications are primarily managed here (staff
-// inbox/review flow) and imported elsewhere (public application form,
+// Repository providers. Applications and announcements are primarily
+// managed here (staff inbox/review and announcement-composer flows) and
+// imported elsewhere (public application form, student dashboard/feed,
 // admin analytics) rather than redeclared.
 final applicationRepositoryProvider = Provider<ApplicationRepository>((ref) => ApplicationRepository());
+final announcementRepositoryProvider = Provider<AnnouncementRepository>((ref) => AnnouncementRepository());
+
+/// Announcements newest-first, for the student dashboard preview, the
+/// student announcements feed, and staff's own composer history.
+final recentAnnouncementsProvider = StreamProvider<List<AnnouncementModel>>((ref) {
+  return ref.watch(announcementRepositoryProvider).watchRecent();
+});
 
 /// All applications, for the staff applications inbox.
 final applicationsInboxProvider = StreamProvider<List<ApplicationModel>>((ref) {
