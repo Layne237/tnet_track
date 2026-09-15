@@ -1,3 +1,4 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -54,6 +55,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (!mounted) return;
       context.go('/role-redirect');
     } catch (e) {
+      if (!mounted) return;
+      if (Firebase.apps.isEmpty) {
+        // No Firebase project configured yet (see main.dart) — nothing was
+        // actually authenticated. Let the flow continue so the built
+        // screens can still be previewed instead of dead-ending here.
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("Preview mode: Firebase isn't connected yet, so no real sign-in happened."),
+          ),
+        );
+        context.go('/');
+        return;
+      }
       setState(() {
         _errorMessage = 'Invalid email/phone or password. Please try again.';
       });
