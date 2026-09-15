@@ -1,4 +1,4 @@
-# # TNET TRACK
+#  TNET TRACK
 
 **A centralized Training & Alumni Management System for THE NET, built with Flutter.**
 
