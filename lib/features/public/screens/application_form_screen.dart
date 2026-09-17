@@ -1,6 +1,5 @@
 import 'dart:math';
 
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -127,26 +126,13 @@ class _ApplicationFormScreenState extends ConsumerState<ApplicationFormScreen> {
       final repository = ref.read(applicationRepositoryProvider);
       await repository.submit(application);
     } catch (e) {
-      if (Firebase.apps.isEmpty) {
-        // No Firebase project configured yet (see main.dart) — nothing was
-        // actually submitted. Let the flow continue so the confirmation
-        // screen can still be previewed.
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text("Preview mode: Firebase isn't connected yet, so nothing was submitted."),
-            ),
-          );
-        }
-      } else {
-        if (mounted) {
-          setState(() => _isSubmitting = false);
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Something went wrong. Please try again.')),
-          );
-        }
-        return;
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Something went wrong. Please try again.')),
+        );
       }
+      return;
     }
 
     if (!mounted) return;

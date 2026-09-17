@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/mock/mock_backend.dart';
 import '../../data/services/firebase_auth_service.dart';
 import '../../shared/models/user_role.dart';
 
@@ -10,10 +11,9 @@ import '../../shared/models/user_role.dart';
 /// the authenticated user's [UserRole] from the `users` collection so
 /// [AppRouter] can redirect to the correct role home screen after login.
 ///
-/// Like [FirebaseAuthService], this degrades gracefully when Firebase isn't
-/// configured yet: [getUserRole] returns null instead of throwing, since
-/// [currentUser] is already null in that case and callers shouldn't reach
-/// this with a real uid until Firebase is actually connected.
+/// Falls back to [MockBackend.firestore] when no Firebase project is
+/// configured yet (see `main.dart`), so [getUserRole] and [signUp] work
+/// end-to-end against in-memory data instead of degrading to null/no-op.
 ///
 /// Note: the Riverpod provider for this class (`authServiceProvider`) lives
 /// in `lib/providers/auth_provider.dart`, not here — don't redeclare it in
@@ -24,10 +24,10 @@ class AuthService {
     FirebaseAuthService? firebaseAuthService,
     FirebaseFirestore? firestore,
   })  : _firebaseAuthService = firebaseAuthService ?? FirebaseAuthService(),
-        _firestore = firestore ?? (Firebase.apps.isNotEmpty ? FirebaseFirestore.instance : null);
+        _firestore = firestore ?? (Firebase.apps.isNotEmpty ? FirebaseFirestore.instance : MockBackend.firestore);
 
   final FirebaseAuthService _firebaseAuthService;
-  final FirebaseFirestore? _firestore;
+  final FirebaseFirestore _firestore;
 
   Stream<User?> get authStateChanges => _firebaseAuthService.authStateChanges;
 
@@ -40,9 +40,7 @@ class AuthService {
   }
 
   Future<UserRole?> getUserRole(String uid) async {
-    final firestore = _firestore;
-    if (firestore == null) return null;
-    final doc = await firestore.collection(AppConstants.usersCollection).doc(uid).get();
+    final doc = await _firestore.collection(AppConstants.usersCollection).doc(uid).get();
     final roleString = doc.data()?['role'] as String?;
     if (roleString == null) return null;
     return UserRole.fromString(roleString);
@@ -67,9 +65,8 @@ class AuthService {
       password: password,
     );
     final user = credential.user;
-    final firestore = _firestore;
-    if (user != null && firestore != null) {
-      await firestore.collection(AppConstants.usersCollection).doc(user.uid).set({
+    if (user != null) {
+      await _firestore.collection(AppConstants.usersCollection).doc(user.uid).set({
         'email': email,
         'fullName': fullName,
         'phone': phone,

@@ -1,9 +1,16 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
+
+import '../../core/mock/mock_backend.dart';
 
 /// Generic Firestore CRUD helper. Repositories instantiate one per
 /// collection, supplying the model's `fromFirestore`/`toFirestore`
 /// converters, so query/streaming boilerplate lives in one place instead of
 /// being repeated per model.
+///
+/// Falls back to [MockBackend.firestore] when no Firebase project is
+/// configured yet (see `main.dart`), so every repository works end-to-end
+/// against in-memory seed data instead of throwing.
 class FirestoreService<T> {
   FirestoreService({
     required String collectionPath,
@@ -12,7 +19,7 @@ class FirestoreService<T> {
     FirebaseFirestore? firestore,
   })  : _fromFirestore = fromFirestore,
         _toFirestore = toFirestore,
-        _collection = (firestore ?? FirebaseFirestore.instance)
+        _collection = (firestore ?? (Firebase.apps.isNotEmpty ? FirebaseFirestore.instance : MockBackend.firestore))
             .collection(collectionPath)
             .withConverter<T>(
               fromFirestore: (snapshot, _) => fromFirestore(snapshot),

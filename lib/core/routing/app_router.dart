@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -162,12 +161,6 @@ final routerProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) async {
       final path = state.matchedLocation;
       if (path == '/splash') return null;
-
-      // No Firebase project configured yet (see main.dart): auth state can
-      // never become real, so don't gate role-based routes — lets the login
-      // and signup screens' preview-mode fallback (see their `_handleLogin`
-      // / `_handleSignup`) actually land on the screen it navigates to.
-      if (Firebase.apps.isEmpty) return null;
 
       final user = authService.currentUser;
       final isLoggedIn = user != null;

@@ -64,16 +64,19 @@ flutter build apk / build ios / build web   # platform release builds
 No custom build/lint/test tooling beyond the standard Flutter SDK commands — `analysis_options.yaml`
 just includes the stock `flutter_lints` rule set with no overrides.
 
-**Firebase is not yet connected** — `lib/main.dart` calls `Firebase.initializeApp()` without options,
-wrapped in a try/catch so a fresh `flutter run` still boots and works normally as a signed-out user
-even though that call fails. `FirebaseAuthService`, `AuthService`, and `StorageService` each check
-`Firebase.apps.isNotEmpty` at construction and degrade gracefully (null `currentUser`, `getUserRole`
-returns null, streams emit null) instead of throwing — reads are safe with no Firebase configured;
-writes (sign in/up, storage upload) throw a clear `StateError` only if actually invoked. Run
-`flutterfire configure` to generate `lib/firebase_options.dart` and wire it in before the app can
-actually reach Firestore/Auth/Storage at runtime. `FirestoreService`/the `data/repositories/*` classes
-do **not** have this guard yet — they'll throw if used before Firebase is configured, but nothing
-currently reachable in the UI calls them (all repository-backed screens are still stubs).
+**Firebase is not yet connected, but a mock backend stands in for it** — `lib/main.dart` calls
+`Firebase.initializeApp()` without options, wrapped in a try/catch so a fresh `flutter run` still
+boots even though that call fails. Whenever `Firebase.apps.isEmpty`, `FirestoreService`
+([lib/data/services/firestore_service.dart](lib/data/services/firestore_service.dart)) and
+`FirebaseAuthService` ([lib/data/services/firebase_auth_service.dart](lib/data/services/firebase_auth_service.dart))
+fall back to `MockBackend` ([lib/core/mock/mock_backend.dart](lib/core/mock/mock_backend.dart)) — a
+`fake_cloud_firestore` + `firebase_auth_mocks`-backed in-memory stand-in — instead of the real SDK, so
+every repository and auth flow works end-to-end (sign up, sign in, browse, apply, dashboards) with no
+project configured. `main()` seeds it once at startup with demo trainings/cohorts/trainers/attendance/
+announcements. Demo login: `student@thenet.cm` / `password123` (an enrolled, mid-progress student);
+signing up fresh instead starts a new, unenrolled student. Run `flutterfire configure` to generate
+`lib/firebase_options.dart` and wire it in when a real project is ready — once `Firebase.apps` is
+non-empty, every fallback above switches to the real SDK automatically, no other code changes needed.
 
 ## Architecture
 

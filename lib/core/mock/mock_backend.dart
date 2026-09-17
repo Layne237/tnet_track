@@ -1,0 +1,279 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
+
+import '../constants/app_constants.dart';
+
+/// In-memory Firebase stand-ins used whenever no real Firebase project is
+/// configured (see `main.dart`'s `Firebase.initializeApp()` guard).
+/// [FirestoreService] and [FirebaseAuthService] fall back to these
+/// singletons instead of the real SDK, so every screen — sign up, browse,
+/// apply, dashboards — is fully clickable end-to-end without a backend.
+///
+/// Demo login: [demoStudentEmail] / [demoStudentPassword], seeded with an
+/// active cohort and partial progress so the student dashboard has
+/// something to show immediately. Signing up fresh instead starts a new,
+/// unenrolled student, exercising the "no active training yet" / browse /
+/// apply path.
+class MockBackend {
+  MockBackend._();
+
+  static const demoStudentEmail = 'student@thenet.cm';
+  static const demoStudentPassword = 'password123';
+  static const _demoStudentUid = 'demo-student';
+
+  static final FakeFirebaseFirestore firestore = FakeFirebaseFirestore();
+
+  static final CredentialCheckingMockAuth auth = CredentialCheckingMockAuth(
+    mockUser: MockUser(
+      uid: _demoStudentUid,
+      email: demoStudentEmail,
+      displayName: 'Aïcha Mballa',
+    ),
+  )..registerPassword(demoStudentEmail, demoStudentPassword);
+
+  static bool _seeded = false;
+
+  /// Seeds [firestore] with demo trainings/cohorts/trainers/etc. Safe to
+  /// call more than once — only seeds on the first call.
+  static Future<void> seedIfNeeded() async {
+    if (_seeded) return;
+    _seeded = true;
+    await _seed();
+  }
+
+  static Future<void> _seed() async {
+    final now = DateTime.now();
+
+    const frontendId = 'training-frontend';
+    const dataId = 'training-data';
+    const trainerFrontendId = 'trainer-jp';
+    const trainerDataId = 'trainer-marie';
+    const cohortFl7Id = 'cohort-fl7';
+    const cohortDa3Id = 'cohort-da3';
+
+    await firestore.collection(AppConstants.trainingsCollection).doc(frontendId).set({
+      'title': 'Frontend Development',
+      'description':
+          'Build modern, responsive websites and web apps from scratch using HTML, CSS, JavaScript, and a component-based framework.',
+      'category': 'Web Development',
+      'durationWeeks': 12,
+      'prerequisites': ['Baccalauréat / A-Level', 'Basic computer literacy'],
+      'curriculum': [
+        {
+          'order': 1,
+          'title': 'HTML & CSS Foundations',
+          'description': 'Semantic markup, layout, and responsive styling.',
+        },
+        {
+          'order': 2,
+          'title': 'JavaScript Essentials',
+          'description': 'Core language, DOM manipulation, and async basics.',
+        },
+        {
+          'order': 3,
+          'title': 'Responsive & Accessible UI',
+          'description': 'Flexbox, grid, and accessibility fundamentals.',
+        },
+        {
+          'order': 4,
+          'title': 'State Management with Riverpod',
+          'description': 'Component state, providers, and app architecture.',
+        },
+      ],
+      'imageUrl': null,
+      'isPublished': true,
+      'createdAt': Timestamp.fromDate(now.subtract(const Duration(days: 120))),
+    });
+
+    await firestore.collection(AppConstants.trainingsCollection).doc(dataId).set({
+      'title': 'Data Analysis',
+      'description': 'Learn to clean, query, and visualize real-world data to support business decisions.',
+      'category': 'Data',
+      'durationWeeks': 10,
+      'prerequisites': ['Basic computer literacy'],
+      'curriculum': [
+        {'order': 1, 'title': 'Spreadsheets & Excel', 'description': 'Formulas, pivot tables, and charting.'},
+        {'order': 2, 'title': 'SQL Fundamentals', 'description': 'Querying and joining relational data.'},
+        {'order': 3, 'title': 'Data Visualization', 'description': 'Telling stories with dashboards.'},
+      ],
+      'imageUrl': null,
+      'isPublished': true,
+      'createdAt': Timestamp.fromDate(now.subtract(const Duration(days: 90))),
+    });
+
+    await firestore.collection(AppConstants.trainersCollection).doc(trainerFrontendId).set({
+      'name': 'Jean-Paul Ateba',
+      'email': 'jp.ateba@thenet.cm',
+      'phone': '+237 677 12 34 56',
+      'bio': 'Lead frontend trainer with 6 years building for the web.',
+      'profilePhotoUrl': null,
+      'specializations': ['Frontend', 'UI/UX'],
+      'assignedCohortIds': [cohortFl7Id],
+      'isLeadTrainer': true,
+      'createdAt': Timestamp.fromDate(now.subtract(const Duration(days: 300))),
+    });
+
+    await firestore.collection(AppConstants.trainersCollection).doc(trainerDataId).set({
+      'name': 'Marie Ngo',
+      'email': 'marie.ngo@thenet.cm',
+      'phone': '+237 690 22 33 44',
+      'bio': 'Data analyst turned trainer.',
+      'profilePhotoUrl': null,
+      'specializations': ['Data Analysis'],
+      'assignedCohortIds': [cohortDa3Id],
+      'isLeadTrainer': false,
+      'createdAt': Timestamp.fromDate(now.subtract(const Duration(days: 200))),
+    });
+
+    await firestore.collection(AppConstants.cohortsCollection).doc(cohortFl7Id).set({
+      'name': 'FL7',
+      'trainingId': frontendId,
+      'trainerIds': [trainerFrontendId],
+      'studentIds': [_demoStudentUid],
+      'startDate': Timestamp.fromDate(now.subtract(const Duration(days: 42))),
+      'endDate': Timestamp.fromDate(now.add(const Duration(days: 42))),
+      'status': 'active',
+      'maxCapacity': 20,
+      'location': 'THE NET Campus, Douala',
+      'schedule': 'Mon/Wed/Fri, 6-9pm',
+      'createdAt': Timestamp.fromDate(now.subtract(const Duration(days: 50))),
+    });
+
+    await firestore.collection(AppConstants.cohortsCollection).doc(cohortDa3Id).set({
+      'name': 'DA3',
+      'trainingId': dataId,
+      'trainerIds': [trainerDataId],
+      'studentIds': <String>[],
+      'startDate': Timestamp.fromDate(now.add(const Duration(days: 14))),
+      'endDate': Timestamp.fromDate(now.add(const Duration(days: 84))),
+      'status': 'upcoming',
+      'maxCapacity': 15,
+      'location': 'THE NET Campus, Douala',
+      'schedule': 'Tue/Thu, 9am-12pm',
+      'createdAt': Timestamp.fromDate(now.subtract(const Duration(days: 10))),
+    });
+
+    await firestore.collection(AppConstants.usersCollection).doc(_demoStudentUid).set({
+      'email': demoStudentEmail,
+      'fullName': 'Aïcha Mballa',
+      'phone': '+237 655 66 77 88',
+      'role': 'student',
+    });
+
+    await firestore.collection(AppConstants.studentsCollection).doc(_demoStudentUid).set({
+      'name': 'Aïcha Mballa',
+      'email': demoStudentEmail,
+      'phone': '+237 655 66 77 88',
+      'enrolledTracks': [frontendId],
+      'currentCohortId': cohortFl7Id,
+      'profilePhotoUrl': null,
+      'status': 'active',
+      'gender': 'female',
+      'dateOfBirth': null,
+      'city': 'Douala',
+      'highestEducation': 'Baccalauréat',
+      'isEmployed': false,
+      'employer': null,
+      'createdAt': Timestamp.fromDate(now.subtract(const Duration(days: 45))),
+    });
+
+    // Attendance covering curriculum modules 1-2 of Frontend Development,
+    // so the dashboard shows partial (not 0% or 100%) progress.
+    for (final session in const [(order: 1, daysAgo: 35), (order: 2, daysAgo: 21)]) {
+      await firestore.collection(AppConstants.attendanceCollection).add({
+        'studentId': _demoStudentUid,
+        'cohortId': cohortFl7Id,
+        'sessionDate': Timestamp.fromDate(now.subtract(Duration(days: session.daysAgo))),
+        'status': 'present',
+        'markedByTrainerId': trainerFrontendId,
+        'moduleId': '${session.order}',
+        'notes': null,
+        'createdAt': Timestamp.fromDate(now.subtract(Duration(days: session.daysAgo))),
+      });
+    }
+
+    const announcements = [
+      (
+        title: 'Welcome to FL7!',
+        message: 'Orientation starts Monday at 6pm in the main hall. Bring a valid ID.',
+        daysAgo: 2,
+      ),
+      (
+        title: 'Schedule update',
+        message: "This Friday's Frontend session moves to Room B due to maintenance.",
+        daysAgo: 1,
+      ),
+      (
+        title: 'New cohort: Data Analysis',
+        message: 'Applications for DA3 are now open — spots are limited.',
+        daysAgo: 0,
+      ),
+    ];
+    for (final announcement in announcements) {
+      await firestore.collection(AppConstants.announcementsCollection).add({
+        'title': announcement.title,
+        'message': announcement.message,
+        'postedByStaffId': 'demo-staff',
+        'postedByName': 'Staff Team',
+        'cohortId': null,
+        'trainingId': null,
+        'postedAt': Timestamp.fromDate(now.subtract(Duration(days: announcement.daysAgo))),
+      });
+    }
+  }
+}
+
+/// Adds real multi-account email/password behavior on top of
+/// [MockFirebaseAuth], which only ever signs in as its single configured
+/// mock user regardless of the credentials given — fine for a one-user
+/// smoke test, but wrong once more than one account exists (e.g. the
+/// seeded demo student plus whoever signs up through the app): logging in
+/// with a different email would otherwise silently sign in as whichever
+/// account last authenticated instead of the one asked for.
+class CredentialCheckingMockAuth extends MockFirebaseAuth {
+  CredentialCheckingMockAuth({required MockUser mockUser}) : super(mockUser: mockUser) {
+    _usersByEmail[mockUser.email!] = mockUser;
+  }
+
+  final Map<String, String> _passwords = {};
+  final Map<String, MockUser> _usersByEmail = {};
+
+  void registerPassword(String email, String password) {
+    _passwords[email] = password;
+  }
+
+  @override
+  Future<UserCredential> signInWithEmailAndPassword({
+    required String email,
+    required String password,
+  }) async {
+    if (_passwords[email] != password) {
+      throw FirebaseAuthException(code: 'invalid-credential', message: 'Invalid email or password.');
+    }
+    final user = _usersByEmail[email];
+    if (user != null) {
+      mockUser = user;
+    }
+    return super.signInWithEmailAndPassword(email: email, password: password);
+  }
+
+  @override
+  Future<UserCredential> createUserWithEmailAndPassword({
+    required String email,
+    required String password,
+  }) async {
+    if (_passwords.containsKey(email)) {
+      throw FirebaseAuthException(code: 'email-already-in-use', message: 'An account already exists for that email.');
+    }
+    final newUser = MockUser(uid: 'mock-${DateTime.now().microsecondsSinceEpoch}', email: email);
+    _passwords[email] = password;
+    _usersByEmail[email] = newUser;
+    mockUser = newUser;
+    // Route through the public sign-in surface (rather than super's own
+    // create-user path, which would mint yet another MockUser with a
+    // different uid) so the identity actually signed in is `newUser`.
+    return signInWithCredential(null);
+  }
+}
