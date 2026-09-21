@@ -66,6 +66,7 @@ dependencies:
   # whenever no real Firebase project is configured yet.
   fake_cloud_firestore: ^3.1.0
   firebase_auth_mocks: ^0.14.2
+  url_launcher: ^6.3.2
 
 dev_dependencies:
   flutter_test:

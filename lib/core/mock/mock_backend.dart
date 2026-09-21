@@ -194,6 +194,30 @@ class MockBackend {
       });
     }
 
+    // Materials for Frontend Development, spread over modules 1-3 (module 4
+    // is left empty on purpose so the grouped list skips it) plus one for
+    // the Data track that the demo student must NOT see.
+    const materials = [
+      (trainingId: frontendId, order: 1, title: 'HTML & CSS Cheat Sheet', type: 'pdf', daysAgo: 38),
+      (trainingId: frontendId, order: 1, title: 'MDN: HTML Basics', type: 'link', daysAgo: 37),
+      (trainingId: frontendId, order: 2, title: 'JavaScript Essentials Slides', type: 'doc', daysAgo: 24),
+      (trainingId: frontendId, order: 2, title: 'Recording: Async JavaScript', type: 'video', daysAgo: 22),
+      (trainingId: frontendId, order: 3, title: 'Accessibility Checklist', type: 'pdf', daysAgo: 10),
+      (trainingId: frontendId, order: 3, title: 'Starter project archive', type: 'other', daysAgo: 9),
+      (trainingId: dataId, order: 1, title: 'Excel Formulas Reference', type: 'pdf', daysAgo: 3),
+    ];
+    for (final material in materials) {
+      await firestore.collection(AppConstants.materialsCollection).add({
+        'trainingId': material.trainingId,
+        'moduleOrder': material.order,
+        'title': material.title,
+        'fileType': material.type,
+        'fileUrl': 'https://example.com/materials/${material.title.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-')}',
+        'uploadedByTrainerId': material.trainingId == frontendId ? trainerFrontendId : trainerDataId,
+        'uploadedAt': Timestamp.fromDate(now.subtract(Duration(days: material.daysAgo))),
+      });
+    }
+
     const announcements = [
       (
         title: 'Welcome to FL7!',

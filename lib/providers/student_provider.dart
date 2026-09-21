@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/models/attendance_model.dart';
 import '../data/models/certificate_model.dart';
 import '../data/models/cohort_model.dart';
+import '../data/models/material_model.dart';
 import '../data/models/student_model.dart';
 import '../data/models/training_model.dart';
 import '../data/repositories/certificate_repository.dart';
+import '../data/repositories/material_repository.dart';
 import '../data/repositories/student_repository.dart';
 import '../data/repositories/training_repository.dart';
 import 'auth_provider.dart';
@@ -17,6 +19,7 @@ import 'trainer_provider.dart' show cohortRepositoryProvider, studentAttendanceP
 final studentRepositoryProvider = Provider<StudentRepository>((ref) => StudentRepository());
 final trainingRepositoryProvider = Provider<TrainingRepository>((ref) => TrainingRepository());
 final certificateRepositoryProvider = Provider<CertificateRepository>((ref) => CertificateRepository());
+final materialRepositoryProvider = Provider<MaterialRepository>((ref) => MaterialRepository());
 
 /// The [StudentModel] for the currently signed-in user, keyed by Firebase
 /// Auth uid (student documents are stored with the uid as their doc id).
@@ -56,6 +59,14 @@ final currentCohortProvider = StreamProvider<CohortModel?>((ref) {
   final cohortId = student?.currentCohortId;
   if (cohortId == null) return Stream.value(null);
   return ref.watch(cohortRepositoryProvider).watchById(cohortId);
+});
+
+/// Materials shared for the track of the signed-in student's current
+/// cohort, across all of its modules. Empty while between programs.
+final myTrainingMaterialsProvider = StreamProvider<List<MaterialModel>>((ref) {
+  final cohort = ref.watch(currentCohortProvider).valueOrNull;
+  if (cohort == null) return Stream.value(const []);
+  return ref.watch(materialRepositoryProvider).watchByTraining(cohort.trainingId);
 });
 
 /// Curriculum-modules-covered vs. total, for the dashboard's track progress
