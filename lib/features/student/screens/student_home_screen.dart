@@ -6,7 +6,6 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/models/cohort_model.dart';
-import '../../../providers/staff_provider.dart';
 import '../../../providers/student_provider.dart';
 import '../../../providers/trainer_provider.dart';
 import '../../../shared/widgets/app_card.dart';
@@ -32,7 +31,7 @@ class StudentHomeScreen extends ConsumerWidget {
           onRefresh: () async {
             ref.invalidate(currentStudentProvider);
             ref.invalidate(currentCohortProvider);
-            ref.invalidate(recentAnnouncementsProvider);
+            ref.invalidate(myAnnouncementsProvider);
           },
           child: ListView(
             padding: const EdgeInsets.all(AppSpacing.lg),
@@ -144,7 +143,7 @@ class StudentHomeScreen extends ConsumerWidget {
   }
 
   Widget _buildLatestAnnouncement(BuildContext context, WidgetRef ref) {
-    final announcements = ref.watch(recentAnnouncementsProvider).valueOrNull;
+    final announcements = ref.watch(myAnnouncementsProvider).valueOrNull;
     if (announcements == null || announcements.isEmpty) return const SizedBox.shrink();
 
     final latest = announcements.first;

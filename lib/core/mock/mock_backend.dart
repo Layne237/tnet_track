@@ -218,21 +218,44 @@ class MockBackend {
       });
     }
 
+    // Mix of broadcast and targeted announcements. The DA3 one targets a
+    // cohort/track the demo student isn't in, so the feed must hide it.
     const announcements = [
       (
         title: 'Welcome to FL7!',
         message: 'Orientation starts Monday at 6pm in the main hall. Bring a valid ID.',
-        daysAgo: 2,
+        hoursAgo: 48,
+        cohortId: null,
+        trainingId: null,
       ),
       (
         title: 'Schedule update',
         message: "This Friday's Frontend session moves to Room B due to maintenance.",
-        daysAgo: 1,
+        hoursAgo: 26,
+        cohortId: cohortFl7Id,
+        trainingId: null,
       ),
       (
         title: 'New cohort: Data Analysis',
         message: 'Applications for DA3 are now open — spots are limited.',
-        daysAgo: 0,
+        hoursAgo: 5,
+        cohortId: null,
+        trainingId: null,
+      ),
+      (
+        title: 'Frontend capstone brief',
+        message: 'The capstone project brief for all Frontend Development learners is now available.\n'
+            'Teams of 2-3, presentations in the final week.',
+        hoursAgo: 3,
+        cohortId: null,
+        trainingId: frontendId,
+      ),
+      (
+        title: 'DA3 kickoff',
+        message: 'DA3 learners: please bring a laptop to the first session.',
+        hoursAgo: 1,
+        cohortId: cohortDa3Id,
+        trainingId: null,
       ),
     ];
     for (final announcement in announcements) {
@@ -241,9 +264,9 @@ class MockBackend {
         'message': announcement.message,
         'postedByStaffId': 'demo-staff',
         'postedByName': 'Staff Team',
-        'cohortId': null,
-        'trainingId': null,
-        'postedAt': Timestamp.fromDate(now.subtract(Duration(days: announcement.daysAgo))),
+        'cohortId': announcement.cohortId,
+        'trainingId': announcement.trainingId,
+        'postedAt': Timestamp.fromDate(now.subtract(Duration(hours: announcement.hoursAgo))),
       });
     }
   }

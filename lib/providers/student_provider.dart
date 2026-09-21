@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/models/announcement_model.dart';
 import '../data/models/attendance_model.dart';
 import '../data/models/certificate_model.dart';
 import '../data/models/cohort_model.dart';
@@ -11,6 +12,7 @@ import '../data/repositories/material_repository.dart';
 import '../data/repositories/student_repository.dart';
 import '../data/repositories/training_repository.dart';
 import 'auth_provider.dart';
+import 'staff_provider.dart' show announcementRepositoryProvider;
 import 'trainer_provider.dart' show cohortRepositoryProvider, studentAttendanceProvider;
 
 // Repository providers. Trainings and certificates are primarily read here
@@ -67,6 +69,23 @@ final myTrainingMaterialsProvider = StreamProvider<List<MaterialModel>>((ref) {
   final cohort = ref.watch(currentCohortProvider).valueOrNull;
   if (cohort == null) return Stream.value(const []);
   return ref.watch(materialRepositoryProvider).watchByTraining(cohort.trainingId);
+});
+
+/// Announcements relevant to the signed-in student, newest first: broadcasts
+/// (no cohort/track target), ones aimed at their current cohort, and ones
+/// aimed at that cohort's track. Reuses the shared newest-first stream from
+/// [AnnouncementRepository.watchRecent]; the wider limit keeps announcements
+/// for other cohorts from crowding relevant ones out before filtering.
+final myAnnouncementsProvider = StreamProvider<List<AnnouncementModel>>((ref) {
+  final cohort = ref.watch(currentCohortProvider).valueOrNull;
+  return ref.watch(announcementRepositoryProvider).watchRecent(limit: 100).map((all) {
+    return all.where((a) {
+      final isBroadcast = a.cohortId == null && a.trainingId == null;
+      final matchesCohort = cohort != null && a.cohortId == cohort.id;
+      final matchesTraining = cohort != null && a.trainingId == cohort.trainingId;
+      return isBroadcast || matchesCohort || matchesTraining;
+    }).toList();
+  });
 });
 
 /// Curriculum-modules-covered vs. total, for the dashboard's track progress
