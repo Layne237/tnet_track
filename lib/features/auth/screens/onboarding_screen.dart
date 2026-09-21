@@ -6,6 +6,7 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../shared/widgets/app_logo.dart';
 import '../../../shared/widgets/primary_button.dart';
 
 /// Content for one onboarding slide.
@@ -79,15 +80,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            Align(
-              alignment: Alignment.centerRight,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm, AppSpacing.md, 0),
-                child: TextButton(
-                  onPressed: _finishOnboarding,
-                  style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
-                  child: Text('Skip', style: AppTextStyles.label.copyWith(color: AppColors.textSecondary)),
-                ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm, AppSpacing.md, 0),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const AppLogo(size: 28, color: AppColors.primary),
+                  TextButton(
+                    onPressed: _finishOnboarding,
+                    style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
+                    child: Text('Skip', style: AppTextStyles.label.copyWith(color: AppColors.textSecondary)),
+                  ),
+                ],
               ),
             ),
             Expanded(

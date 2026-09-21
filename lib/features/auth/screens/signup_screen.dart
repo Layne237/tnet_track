@@ -8,6 +8,7 @@ import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/validators.dart';
 import '../../../providers/auth_provider.dart';
+import '../../../shared/widgets/app_logo.dart';
 import '../../../shared/widgets/primary_button.dart';
 
 /// Account creation for new students (prospective students create an
@@ -104,6 +105,18 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                const SizedBox(height: AppSpacing.lg),
+                Container(
+                  width: 62,
+                  height: 62,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  alignment: Alignment.center,
+                  child: const AppLogo(size: 42, color: AppColors.textOnPrimary),
+                ),
+                const SizedBox(height: AppSpacing.lg),
                 Text('Create your account', style: AppTextStyles.headlineLarge),
                 const SizedBox(height: 8),
                 Text(

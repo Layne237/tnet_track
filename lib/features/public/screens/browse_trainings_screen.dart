@@ -9,6 +9,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../data/models/training_model.dart';
 import '../../../providers/student_provider.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/app_logo.dart';
 import '../../../shared/widgets/empty_state.dart';
 
 /// Public landing screen listing published training tracks. No login
@@ -53,9 +54,15 @@ class _BrowseTrainingsScreenState extends ConsumerState<BrowseTrainingsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'THE NET · DOUALA',
-                          style: AppTextStyles.label.copyWith(color: AppColors.primary),
+                        Row(
+                          children: [
+                            const AppLogo(size: 18, color: AppColors.primary),
+                            const SizedBox(width: AppSpacing.xs),
+                            Text(
+                              'THE NET · DOUALA',
+                              style: AppTextStyles.label.copyWith(color: AppColors.primary),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: AppSpacing.xs),
                         Text('Find your training', style: AppTextStyles.headlineMedium),

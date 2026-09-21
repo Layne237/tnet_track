@@ -10,6 +10,7 @@ import '../../../providers/staff_provider.dart';
 import '../../../providers/student_provider.dart';
 import '../../../providers/trainer_provider.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/app_logo.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/progress_bar.dart';
 
@@ -36,6 +37,14 @@ class StudentHomeScreen extends ConsumerWidget {
           child: ListView(
             padding: const EdgeInsets.all(AppSpacing.lg),
             children: [
+              Row(
+                children: [
+                  const AppLogo(size: 18, color: AppColors.primary),
+                  const SizedBox(width: AppSpacing.xs),
+                  Text('THE NET · DOUALA', style: AppTextStyles.label.copyWith(color: AppColors.primary)),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.sm),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
