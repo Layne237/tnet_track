@@ -4,7 +4,10 @@ class Validators {
   Validators._();
 
   static final RegExp _emailPattern = RegExp(r'^[\w.+-]+@[\w-]+\.[\w.-]+$');
-  static final RegExp _phonePattern = RegExp(r'^\+?[0-9\s-]{8,15}$');
+  // Upper bound is generous enough for spaced international formats like
+  // "+237 655 66 77 88" (17 chars) — a tighter {8,15} cap rejected that
+  // exact format, including the app's own seeded demo phone number.
+  static final RegExp _phonePattern = RegExp(r'^\+?[0-9\s-]{8,20}$');
 
   static String? required(String? value, {String fieldName = 'This field'}) {
     if (value == null || value.trim().isEmpty) {
