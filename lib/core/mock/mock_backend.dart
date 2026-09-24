@@ -11,17 +11,26 @@ import '../constants/app_constants.dart';
 /// singletons instead of the real SDK, so every screen — sign up, browse,
 /// apply, dashboards — is fully clickable end-to-end without a backend.
 ///
-/// Demo login: [demoStudentEmail] / [demoStudentPassword], seeded with an
-/// active cohort and partial progress so the student dashboard has
-/// something to show immediately. Signing up fresh instead starts a new,
-/// unenrolled student, exercising the "no active training yet" / browse /
-/// apply path.
+/// Demo logins:
+/// - [demoStudentEmail] / [demoStudentPassword], seeded with an active
+///   cohort and partial progress so the student dashboard has something to
+///   show immediately. Signing up fresh instead starts a new, unenrolled
+///   student, exercising the "no active training yet" / browse / apply path.
+/// - [demoTrainerEmail] / [demoTrainerPassword], seeded as the lead trainer
+///   of the same active cohort (FL7), so the Trainer flow has an assigned
+///   cohort to show immediately too.
 class MockBackend {
   MockBackend._();
 
   static const demoStudentEmail = 'student@thenet.cm';
   static const demoStudentPassword = 'password123';
   static const _demoStudentUid = 'demo-student';
+
+  static const demoTrainerEmail = 'trainer@thenet.cm';
+  static const demoTrainerPassword = 'password123';
+  // Matches the trainer id already assigned as FL7's trainer in `_seed()`
+  // below, so this login's cohorts resolve without any extra wiring.
+  static const _demoTrainerUid = 'trainer-jp';
 
   static final FakeFirebaseFirestore firestore = FakeFirebaseFirestore();
 
@@ -31,7 +40,12 @@ class MockBackend {
       email: demoStudentEmail,
       displayName: 'Aïcha Mballa',
     ),
-  )..registerPassword(demoStudentEmail, demoStudentPassword);
+  )
+    ..registerPassword(demoStudentEmail, demoStudentPassword)
+    ..registerDemoAccount(
+      MockUser(uid: _demoTrainerUid, email: demoTrainerEmail, displayName: 'Jean-Paul Ateba'),
+      demoTrainerPassword,
+    );
 
   static bool _seeded = false;
 
@@ -48,7 +62,9 @@ class MockBackend {
 
     const frontendId = 'training-frontend';
     const dataId = 'training-data';
-    const trainerFrontendId = 'trainer-jp';
+    // Matches the demo trainer login's uid (see [_demoTrainerUid]) so that
+    // account's cohorts resolve without any extra wiring here.
+    const trainerFrontendId = _demoTrainerUid;
     const trainerDataId = 'trainer-marie';
     const cohortFl7Id = 'cohort-fl7';
     const cohortDa3Id = 'cohort-da3';
@@ -160,6 +176,13 @@ class MockBackend {
       'fullName': 'Aïcha Mballa',
       'phone': '+237 655 66 77 88',
       'role': 'student',
+    });
+
+    await firestore.collection(AppConstants.usersCollection).doc(_demoTrainerUid).set({
+      'email': demoTrainerEmail,
+      'fullName': 'Jean-Paul Ateba',
+      'phone': '+237 677 12 34 56',
+      'role': 'trainer',
     });
 
     await firestore.collection(AppConstants.studentsCollection).doc(_demoStudentUid).set({
@@ -317,6 +340,17 @@ class CredentialCheckingMockAuth extends MockFirebaseAuth {
 
   void registerPassword(String email, String password) {
     _passwords[email] = password;
+  }
+
+  /// Registers an additional demo account beyond the constructor's initial
+  /// `mockUser`, so signing in with its email resolves to its own identity
+  /// (see [signInWithEmailAndPassword]) instead of silently staying signed
+  /// in as whichever account authenticated last — [registerPassword] alone
+  /// isn't enough for a second account, since it doesn't add to
+  /// [_usersByEmail].
+  void registerDemoAccount(MockUser user, String password) {
+    _usersByEmail[user.email!] = user;
+    _passwords[user.email!] = password;
   }
 
   @override
