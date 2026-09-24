@@ -194,6 +194,34 @@ class MockBackend {
       });
     }
 
+    // Certificates for the demo student, one of each visual state the My
+    // Certificate screen supports. Their cohort enrollment (FL7, still
+    // "active") wouldn't realistically have an issued certificate yet —
+    // these are purely to demo both card states from a single seeded user,
+    // not a claim that FL7 itself is finished.
+    await firestore.collection(AppConstants.certificatesCollection).add({
+      'studentId': _demoStudentUid,
+      'trainingId': frontendId,
+      'cohortId': cohortFl7Id,
+      'certificateNumber': 'TNT-2026-0114',
+      'isUnlocked': true,
+      'dateIssued': Timestamp.fromDate(now.subtract(const Duration(days: 5))),
+      'pdfUrl': 'https://example.com/certificates/tnt-2026-0114.pdf',
+      'qrCodeData': 'https://thenet.cm/verify/TNT-2026-0114',
+      'createdAt': Timestamp.fromDate(now.subtract(const Duration(days: 5))),
+    });
+    await firestore.collection(AppConstants.certificatesCollection).add({
+      'studentId': _demoStudentUid,
+      'trainingId': dataId,
+      'cohortId': cohortDa3Id,
+      'certificateNumber': '',
+      'isUnlocked': false,
+      'dateIssued': null,
+      'pdfUrl': null,
+      'qrCodeData': null,
+      'createdAt': Timestamp.fromDate(now.subtract(const Duration(days: 2))),
+    });
+
     // Materials for Frontend Development, spread over modules 1-3 (module 4
     // is left empty on purpose so the grouped list skips it) plus one for
     // the Data track that the demo student must NOT see.
