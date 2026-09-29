@@ -19,14 +19,15 @@ import 'package:tnet_track/data/repositories/student_repository.dart';
 import 'package:tnet_track/data/repositories/trainer_repository.dart';
 import 'package:tnet_track/data/repositories/training_repository.dart';
 import 'package:tnet_track/data/services/firestore_service.dart';
+import 'package:tnet_track/features/trainer/screens/attendance_marking_screen.dart';
 import 'package:tnet_track/features/trainer/screens/cohort_roster_screen.dart';
 import 'package:tnet_track/features/trainer/screens/trainer_home_screen.dart';
 import 'package:tnet_track/providers/auth_provider.dart';
 import 'package:tnet_track/providers/student_provider.dart' show trainingRepositoryProvider, studentRepositoryProvider;
 import 'package:tnet_track/providers/trainer_provider.dart';
 
-// TODO: widget/unit tests for the rest of the Trainer flow (attendance
-// marking, materials upload, grading & evaluation).
+// TODO: widget/unit tests for the rest of the Trainer flow (materials
+// upload, grading & evaluation).
 void main() {
   const uid = 'test-trainer';
   const trainingId = 'test-training';
@@ -273,6 +274,199 @@ void main() {
       await tester.tap(find.text('Grading'));
       await tester.pumpAndSettle();
       expect(find.text('Grading for empty-cohort'), findsOneWidget);
+    });
+  });
+
+  group('Attendance Marking', () {
+    const trainerUid = 'test-trainer-2';
+    const trainingId2 = 'test-training-2';
+    const cohortId2 = 'test-cohort-2';
+    const student1 = 'student-a';
+    const student2 = 'student-b';
+
+    /// Builds an isolated cohort of 2 students and pumps
+    /// [AttendanceMarkingScreen] for it. [existingAttendance] entries are
+    /// written under `attendance/{id}` as-is, so callers control the doc id
+    /// directly (needed to test the pre-fill-from-existing-record path).
+    Future<FakeFirebaseFirestore> pumpAttendanceScreen(
+      WidgetTester tester, {
+      List<Map<String, dynamic>> existingAttendance = const [],
+    }) async {
+      final fakeFirestore = FakeFirebaseFirestore();
+      await fakeFirestore.collection('trainers').doc(trainerUid).set({
+        'name': 'Trainer Two',
+        'email': 'trainer2@test.cm',
+        'phone': '+237 600 00 00 01',
+        'bio': null,
+        'profilePhotoUrl': null,
+        'specializations': <String>[],
+        'assignedCohortIds': [cohortId2],
+        'isLeadTrainer': true,
+        'createdAt': Timestamp.now(),
+      });
+      await fakeFirestore.collection('trainings').doc(trainingId2).set({
+        'title': 'Attendance Track',
+        'description': 'd',
+        'category': null,
+        'durationWeeks': 4,
+        'prerequisites': <String>[],
+        'curriculum': [
+          {'order': 1, 'title': 'Module One', 'description': null},
+        ],
+        'imageUrl': null,
+        'isPublished': true,
+        'createdAt': Timestamp.now(),
+      });
+      for (final (id, name) in [(student1, 'Student A'), (student2, 'Student B')]) {
+        await fakeFirestore.collection('students').doc(id).set({
+          'name': name,
+          'email': '$id@test.cm',
+          'phone': '+237 600 00 00 0${id == student1 ? 2 : 3}',
+          'enrolledTracks': <String>[],
+          'currentCohortId': null,
+          'profilePhotoUrl': null,
+          'status': 'active',
+          'gender': null,
+          'dateOfBirth': null,
+          'city': null,
+          'highestEducation': null,
+          'isEmployed': null,
+          'employer': null,
+          'createdAt': Timestamp.now(),
+        });
+      }
+      await fakeFirestore.collection('cohorts').doc(cohortId2).set({
+        'name': 'AT1',
+        'trainingId': trainingId2,
+        'trainerIds': [trainerUid],
+        'studentIds': [student1, student2],
+        'startDate': Timestamp.now(),
+        'endDate': Timestamp.now(),
+        'status': 'active',
+        'maxCapacity': null,
+        'location': null,
+        'schedule': null,
+        'createdAt': Timestamp.now(),
+      });
+      for (final record in existingAttendance) {
+        final data = Map<String, dynamic>.from(record)..remove('id');
+        await fakeFirestore.collection('attendance').doc(record['id'] as String).set(data);
+      }
+
+      FirestoreService<T> service<T>(
+        String path,
+        T Function(DocumentSnapshot<Map<String, dynamic>>) from,
+        Map<String, dynamic> Function(T) to,
+      ) {
+        return FirestoreService<T>(collectionPath: path, fromFirestore: from, toFirestore: to, firestore: fakeFirestore);
+      }
+
+      final mockUser = MockUser(uid: trainerUid, email: 'trainer2@test.cm');
+      final router = GoRouter(
+        initialLocation: '/',
+        routes: [
+          GoRoute(path: '/', builder: (context, state) => const AttendanceMarkingScreen(cohortId: cohortId2)),
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authStateChangesProvider.overrideWith((ref) => Stream.value(mockUser)),
+            trainerRepositoryProvider.overrideWithValue(
+              TrainerRepository(service: service('trainers', TrainerModel.fromFirestore, (t) => t.toFirestore())),
+            ),
+            cohortRepositoryProvider.overrideWithValue(
+              CohortRepository(service: service('cohorts', CohortModel.fromFirestore, (c) => c.toFirestore())),
+            ),
+            trainingRepositoryProvider.overrideWithValue(
+              TrainingRepository(service: service('trainings', TrainingModel.fromFirestore, (t) => t.toFirestore())),
+            ),
+            studentRepositoryProvider.overrideWithValue(
+              StudentRepository(service: service('students', StudentModel.fromFirestore, (s) => s.toFirestore())),
+            ),
+            attendanceRepositoryProvider.overrideWithValue(
+              AttendanceRepository(service: service('attendance', AttendanceModel.fromFirestore, (a) => a.toFirestore())),
+            ),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return fakeFirestore;
+    }
+
+    testWidgets(
+      'marking present then re-saving as absent updates the same record instead of duplicating',
+      (tester) async {
+        final fakeFirestore = await pumpAttendanceScreen(tester);
+
+        // One "Present" chip per student row; tap Student A's (listed first).
+        expect(find.text('Present'), findsNWidgets(2));
+        await tester.tap(find.text('Present').first);
+        await tester.pump();
+        expect(find.text('Save Attendance (1/2)'), findsOneWidget);
+
+        await tester.tap(find.text('Save Attendance (1/2)'));
+        await tester.pumpAndSettle();
+        // Let the confirmation SnackBar's own timer/animation fully clear so
+        // it can't intercept the next tap's hit test.
+        await tester.pump(const Duration(seconds: 5));
+
+        final afterFirstSave = await fakeFirestore.collection('attendance').where('cohortId', isEqualTo: cohortId2).get();
+        expect(afterFirstSave.docs, hasLength(1));
+        expect(afterFirstSave.docs.first.data()['status'], 'present');
+        expect(afterFirstSave.docs.first.data()['studentId'], student1);
+
+        // Re-mark the same student Absent for the same date and save again.
+        await tester.tap(find.text('Absent').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Save Attendance (1/2)'));
+        await tester.pumpAndSettle();
+
+        final afterSecondSave = await fakeFirestore.collection('attendance').where('cohortId', isEqualTo: cohortId2).get();
+        expect(afterSecondSave.docs, hasLength(1)); // updated in place, not duplicated
+        expect(afterSecondSave.docs.first.data()['status'], 'absent');
+      },
+    );
+
+    testWidgets('a partial save only writes the students that were actually marked', (tester) async {
+      final fakeFirestore = await pumpAttendanceScreen(tester);
+
+      await tester.tap(find.text('Late').first); // Student A only
+      await tester.pump();
+      await tester.tap(find.text('Save Attendance (1/2)'));
+      await tester.pumpAndSettle();
+
+      final docs = await fakeFirestore.collection('attendance').where('cohortId', isEqualTo: cohortId2).get();
+      expect(docs.docs, hasLength(1));
+      expect(docs.docs.single.data()['studentId'], student1);
+      expect(docs.docs.single.data()['status'], 'late');
+    });
+
+    testWidgets('reopening for a date with an existing record pre-fills the selection', (tester) async {
+      final dateOnly = DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
+      final dateKey = dateOnly.toIso8601String().split('T').first;
+
+      await pumpAttendanceScreen(
+        tester,
+        existingAttendance: [
+          {
+            'id': '${cohortId2}_${student1}_$dateKey',
+            'studentId': student1,
+            'cohortId': cohortId2,
+            'sessionDate': Timestamp.fromDate(dateOnly),
+            'status': 'late',
+            'markedByTrainerId': trainerUid,
+            'moduleId': null,
+            'notes': null,
+            'createdAt': Timestamp.fromDate(dateOnly),
+          },
+        ],
+      );
+
+      // Pre-filled from the existing record without tapping anything.
+      expect(find.text('Save Attendance (1/2)'), findsOneWidget);
     });
   });
 }
