@@ -35,6 +35,18 @@ final trainerByIdProvider = StreamProvider.family<TrainerModel?, String>((ref, t
   return ref.watch(trainerRepositoryProvider).watchById(trainerId);
 });
 
+/// A single cohort by id, for screens that navigate here with just a
+/// cohort id from the route (roster, attendance marking, grading).
+final cohortByIdProvider = StreamProvider.family<CohortModel?, String>((ref, cohortId) {
+  return ref.watch(cohortRepositoryProvider).watchById(cohortId);
+});
+
+/// All attendance records for a cohort, for the roster screen's
+/// per-student attendance summary (grouped client-side by studentId).
+final cohortAttendanceProvider = StreamProvider.family<List<AttendanceModel>, String>((ref, cohortId) {
+  return ref.watch(attendanceRepositoryProvider).watchByCohort(cohortId);
+});
+
 /// Attendance records for a given student, used on both trainer grading
 /// screens and the student's own progress view.
 final studentAttendanceProvider = StreamProvider.family<List<AttendanceModel>, String>((ref, studentId) {

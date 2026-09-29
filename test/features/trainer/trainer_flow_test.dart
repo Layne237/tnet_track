@@ -6,21 +6,27 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:tnet_track/core/mock/mock_backend.dart';
 import 'package:tnet_track/core/routing/app_router.dart';
+import 'package:tnet_track/data/models/attendance_model.dart';
 import 'package:tnet_track/data/models/cohort_model.dart';
+import 'package:tnet_track/data/models/student_model.dart';
 import 'package:tnet_track/data/models/trainer_model.dart';
 import 'package:tnet_track/data/models/training_model.dart';
+import 'package:tnet_track/data/repositories/attendance_repository.dart';
 import 'package:tnet_track/data/repositories/cohort_repository.dart';
+import 'package:tnet_track/data/repositories/student_repository.dart';
 import 'package:tnet_track/data/repositories/trainer_repository.dart';
 import 'package:tnet_track/data/repositories/training_repository.dart';
 import 'package:tnet_track/data/services/firestore_service.dart';
+import 'package:tnet_track/features/trainer/screens/cohort_roster_screen.dart';
 import 'package:tnet_track/features/trainer/screens/trainer_home_screen.dart';
 import 'package:tnet_track/providers/auth_provider.dart';
-import 'package:tnet_track/providers/student_provider.dart' show trainingRepositoryProvider;
+import 'package:tnet_track/providers/student_provider.dart' show trainingRepositoryProvider, studentRepositoryProvider;
 import 'package:tnet_track/providers/trainer_provider.dart';
 
-// TODO: widget/unit tests for the rest of the Trainer flow (cohort roster,
-// attendance marking, materials upload, grading & evaluation).
+// TODO: widget/unit tests for the rest of the Trainer flow (attendance
+// marking, materials upload, grading & evaluation).
 void main() {
   const uid = 'test-trainer';
   const trainingId = 'test-training';
@@ -153,4 +159,120 @@ void main() {
       expect(find.text('Roster for $cohortId'), findsOneWidget);
     },
   );
+
+  group('Cohort Roster', () {
+    testWidgets(
+      'the seeded FL7 cohort renders with the real seeded attendance summary',
+      (tester) async {
+        // Uses the app's actual MockBackend singleton (not isolated fake
+        // data) specifically so this confirms the aggregation against what
+        // main.dart really seeds — not just synthetic test data.
+        await MockBackend.seedIfNeeded();
+
+        final router = GoRouter(
+          initialLocation: '/trainer/cohorts/cohort-fl7/roster',
+          routes: [
+            GoRoute(
+              path: '/trainer/cohorts/:cohortId/roster',
+              builder: (context, state) => CohortRosterScreen(cohortId: state.pathParameters['cohortId']!),
+            ),
+            GoRoute(
+              path: '/trainer/cohorts/:cohortId/attendance',
+              builder: (context, state) => Scaffold(body: Text('Attendance for ${state.pathParameters['cohortId']}')),
+            ),
+            GoRoute(
+              path: '/trainer/cohorts/:cohortId/grading',
+              builder: (context, state) => Scaffold(body: Text('Grading for ${state.pathParameters['cohortId']}')),
+            ),
+          ],
+        );
+
+        await tester.pumpWidget(ProviderScope(child: MaterialApp.router(routerConfig: router)));
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('Frontend Development'), findsWidgets);
+        expect(find.text('1 student'), findsOneWidget);
+        expect(find.text('Active'), findsOneWidget);
+        expect(find.text('Aïcha Mballa'), findsOneWidget);
+        // MockBackend seeds exactly 2 "present" attendance records for the
+        // demo student in this cohort (modules 1 and 2) — see mock_backend.dart.
+        expect(find.text('2/2 sessions'), findsOneWidget);
+
+        await tester.tap(find.text('Mark Attendance'));
+        await tester.pumpAndSettle();
+        expect(find.text('Attendance for cohort-fl7'), findsOneWidget);
+      },
+    );
+
+    testWidgets('an empty cohort shows "no students enrolled" without blocking on it', (tester) async {
+      final fakeFirestore = FakeFirebaseFirestore();
+      await fakeFirestore.collection('trainings').doc('t1').set({
+        'title': 'Empty Track',
+        'description': 'd',
+        'category': null,
+        'durationWeeks': 4,
+        'prerequisites': <String>[],
+        'curriculum': <Map<String, dynamic>>[],
+        'imageUrl': null,
+        'isPublished': true,
+        'createdAt': Timestamp.now(),
+      });
+      await fakeFirestore.collection('cohorts').doc('empty-cohort').set({
+        'name': 'EC1',
+        'trainingId': 't1',
+        'trainerIds': <String>['t-1'],
+        'studentIds': <String>[],
+        'startDate': Timestamp.now(),
+        'endDate': Timestamp.now(),
+        'status': 'upcoming',
+        'maxCapacity': null,
+        'location': null,
+        'schedule': null,
+        'createdAt': Timestamp.now(),
+      });
+
+      FirestoreService<T> service<T>(String path, T Function(DocumentSnapshot<Map<String, dynamic>>) from, Map<String, dynamic> Function(T) to) {
+        return FirestoreService<T>(collectionPath: path, fromFirestore: from, toFirestore: to, firestore: fakeFirestore);
+      }
+
+      final router = GoRouter(
+        routes: [
+          GoRoute(path: '/', builder: (context, state) => const CohortRosterScreen(cohortId: 'empty-cohort')),
+          GoRoute(
+            path: '/trainer/cohorts/:cohortId/grading',
+            builder: (context, state) => Scaffold(body: Text('Grading for ${state.pathParameters['cohortId']}')),
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            cohortRepositoryProvider.overrideWithValue(
+              CohortRepository(service: service('cohorts', CohortModel.fromFirestore, (c) => c.toFirestore())),
+            ),
+            trainingRepositoryProvider.overrideWithValue(
+              TrainingRepository(service: service('trainings', TrainingModel.fromFirestore, (t) => t.toFirestore())),
+            ),
+            studentRepositoryProvider.overrideWithValue(
+              StudentRepository(service: service('students', StudentModel.fromFirestore, (s) => s.toFirestore())),
+            ),
+            attendanceRepositoryProvider.overrideWithValue(
+              AttendanceRepository(service: service('attendance', AttendanceModel.fromFirestore, (a) => a.toFirestore())),
+            ),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('No students enrolled yet'), findsOneWidget);
+      // The title still resolves fine even with no roster to show.
+      expect(find.textContaining('Empty Track'), findsWidgets);
+
+      await tester.tap(find.text('Grading'));
+      await tester.pumpAndSettle();
+      expect(find.text('Grading for empty-cohort'), findsOneWidget);
+    });
+  });
 }

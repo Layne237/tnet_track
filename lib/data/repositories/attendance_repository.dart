@@ -20,6 +20,16 @@ class AttendanceRepository {
     );
   }
 
+  /// All attendance records for a cohort, across every session date and
+  /// student — for the roster screen's per-student attendance summary.
+  /// Fetching once and grouping client-side by `studentId` is much cheaper
+  /// than a `watchByStudent` listener per roster row.
+  Stream<List<AttendanceModel>> watchByCohort(String cohortId) {
+    return _service.watchWhere(
+      (ref) => ref.where('cohortId', isEqualTo: cohortId),
+    );
+  }
+
   Stream<List<AttendanceModel>> watchByCohortAndDate(String cohortId, DateTime date) {
     final dayStart = DateTime(date.year, date.month, date.day);
     final dayEnd = dayStart.add(const Duration(days: 1));

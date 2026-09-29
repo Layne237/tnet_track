@@ -31,6 +31,12 @@ final currentStudentProvider = StreamProvider<StudentModel?>((ref) {
   return ref.watch(studentRepositoryProvider).watchById(user.uid);
 });
 
+/// A single student by id, for the trainer's cohort roster screen (and any
+/// other per-student lookup by id elsewhere) — mirrors [trainerByIdProvider].
+final studentByIdProvider = StreamProvider.family<StudentModel?, String>((ref, studentId) {
+  return ref.watch(studentRepositoryProvider).watchById(studentId);
+});
+
 /// All published tracks, for the student's "browse"/"my training" views.
 final allTrainingsProvider = StreamProvider<List<TrainingModel>>((ref) {
   return ref.watch(trainingRepositoryProvider).watchPublished();
