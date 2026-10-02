@@ -11,7 +11,10 @@ import '../constants/app_constants.dart';
 /// singletons instead of the real SDK, so every screen — sign up, browse,
 /// apply, dashboards — is fully clickable end-to-end without a backend.
 ///
-/// Demo logins:
+/// Demo logins — one per [UserRole] (see `lib/shared/models/user_role.dart`)
+/// so every role can be manually clicked through on a real device, plus a
+/// couple of accounts whose whole point is covering states the two
+/// original accounts can't show:
 /// - [demoStudentEmail] / [demoStudentPassword], seeded with an active
 ///   cohort and partial progress so the student dashboard has something to
 ///   show immediately. Signing up fresh instead starts a new, unenrolled
@@ -19,6 +22,20 @@ import '../constants/app_constants.dart';
 /// - [demoTrainerEmail] / [demoTrainerPassword], seeded as the lead trainer
 ///   of the same active cohort (FL7), so the Trainer flow has an assigned
 ///   cohort to show immediately too.
+/// - [demoStaffEmail] / [demoStaffPassword], role `staff`. No dedicated
+///   profile collection (staff/admin only have a `users/{uid}` doc, unlike
+///   students/trainers) — seeded with a few pending `applications` so the
+///   (not yet built) applications inbox has something to review once built.
+/// - [demoAdminEmail] / [demoAdminPassword], role `superAdmin`. No specific
+///   seed data yet beyond what's already here — Admin screens aren't built.
+/// - [demoStudent2Email] / [demoStudent2Password], role `student` but
+///   deliberately sparse (no `currentCohortId`, no certificate, no
+///   attendance) — this account's whole purpose is exercising the Student
+///   flow's empty states, which [demoStudentEmail] can't show.
+/// - [demoAlumniEmail] / [demoAlumniPassword], role `alumni` — shares the
+///   Student flow's screens/providers but with `EnrollmentStatus.alumni`
+///   (a distinct `StatusBadge` on Student Profile) and no active cohort
+///   (graduated), with an unlocked certificate already on hand.
 class MockBackend {
   MockBackend._();
 
@@ -31,6 +48,22 @@ class MockBackend {
   // Matches the trainer id already assigned as FL7's trainer in `_seed()`
   // below, so this login's cohorts resolve without any extra wiring.
   static const _demoTrainerUid = 'trainer-jp';
+
+  static const demoStaffEmail = 'staff@thenet.cm';
+  static const demoStaffPassword = 'password123';
+  static const _demoStaffUid = 'demo-staff';
+
+  static const demoAdminEmail = 'admin@thenet.cm';
+  static const demoAdminPassword = 'password123';
+  static const _demoAdminUid = 'demo-admin';
+
+  static const demoStudent2Email = 'student2@thenet.cm';
+  static const demoStudent2Password = 'password123';
+  static const _demoStudent2Uid = 'demo-student-2';
+
+  static const demoAlumniEmail = 'alumni@thenet.cm';
+  static const demoAlumniPassword = 'password123';
+  static const _demoAlumniUid = 'demo-alumni';
 
   static final FakeFirebaseFirestore firestore = FakeFirebaseFirestore();
 
@@ -45,6 +78,22 @@ class MockBackend {
     ..registerDemoAccount(
       MockUser(uid: _demoTrainerUid, email: demoTrainerEmail, displayName: 'Jean-Paul Ateba'),
       demoTrainerPassword,
+    )
+    ..registerDemoAccount(
+      MockUser(uid: _demoStaffUid, email: demoStaffEmail, displayName: 'Brice Fotso'),
+      demoStaffPassword,
+    )
+    ..registerDemoAccount(
+      MockUser(uid: _demoAdminUid, email: demoAdminEmail, displayName: 'Carine Mani'),
+      demoAdminPassword,
+    )
+    ..registerDemoAccount(
+      MockUser(uid: _demoStudent2Uid, email: demoStudent2Email, displayName: 'Hervé Nkoulou'),
+      demoStudent2Password,
+    )
+    ..registerDemoAccount(
+      MockUser(uid: _demoAlumniUid, email: demoAlumniEmail, displayName: 'Sandrine Eyenga'),
+      demoAlumniPassword,
     );
 
   static bool _seeded = false;
@@ -313,11 +362,144 @@ class MockBackend {
       await firestore.collection(AppConstants.announcementsCollection).add({
         'title': announcement.title,
         'message': announcement.message,
+        // Matches _demoStaffUid below, so the demo staff login "owns" these.
         'postedByStaffId': 'demo-staff',
         'postedByName': 'Staff Team',
         'cohortId': announcement.cohortId,
         'trainingId': announcement.trainingId,
         'postedAt': Timestamp.fromDate(now.subtract(Duration(hours: announcement.hoursAgo))),
+      });
+    }
+
+    // users/{uid} docs for the remaining demo logins. Staff/admin have no
+    // dedicated profile collection (only students/trainers do) — their
+    // users doc is all they need.
+    await firestore.collection(AppConstants.usersCollection).doc(_demoStaffUid).set({
+      'email': demoStaffEmail,
+      'fullName': 'Brice Fotso',
+      'phone': '+237 651 22 33 44',
+      'role': 'staff',
+    });
+    await firestore.collection(AppConstants.usersCollection).doc(_demoAdminUid).set({
+      'email': demoAdminEmail,
+      'fullName': 'Carine Mani',
+      'phone': '+237 670 99 88 77',
+      'role': 'superAdmin',
+    });
+    await firestore.collection(AppConstants.usersCollection).doc(_demoStudent2Uid).set({
+      'email': demoStudent2Email,
+      'fullName': 'Hervé Nkoulou',
+      'phone': '+237 699 44 55 66',
+      'role': 'student',
+    });
+    await firestore.collection(AppConstants.usersCollection).doc(_demoAlumniUid).set({
+      'email': demoAlumniEmail,
+      'fullName': 'Sandrine Eyenga',
+      'phone': '+237 677 88 99 00',
+      'role': 'alumni',
+    });
+
+    // Deliberately sparse: no enrolledTracks/currentCohortId/certificate, so
+    // this account exercises the Student flow's "no active training yet" /
+    // "no certificate" / "no materials" empty states that demoStudentEmail,
+    // already mid-course, can't show.
+    await firestore.collection(AppConstants.studentsCollection).doc(_demoStudent2Uid).set({
+      'name': 'Hervé Nkoulou',
+      'email': demoStudent2Email,
+      'phone': '+237 699 44 55 66',
+      'enrolledTracks': <String>[],
+      'currentCohortId': null,
+      'profilePhotoUrl': null,
+      'status': 'active',
+      'gender': 'male',
+      'dateOfBirth': null,
+      'city': null,
+      'highestEducation': null,
+      'isEmployed': null,
+      'employer': null,
+      'createdAt': Timestamp.fromDate(now.subtract(const Duration(days: 3))),
+    });
+
+    // Graduated: enrolledTracks has their finished track, no currentCohortId
+    // (not in an active cohort anymore), status alumni, certificate issued.
+    await firestore.collection(AppConstants.studentsCollection).doc(_demoAlumniUid).set({
+      'name': 'Sandrine Eyenga',
+      'email': demoAlumniEmail,
+      'phone': '+237 677 88 99 00',
+      'enrolledTracks': [frontendId],
+      'currentCohortId': null,
+      'profilePhotoUrl': null,
+      'status': 'alumni',
+      'gender': 'female',
+      'dateOfBirth': null,
+      'city': 'Douala',
+      'highestEducation': 'Baccalauréat',
+      'isEmployed': true,
+      'employer': 'Afriland First Bank',
+      'createdAt': Timestamp.fromDate(now.subtract(const Duration(days: 400))),
+    });
+    await firestore.collection(AppConstants.certificatesCollection).add({
+      'studentId': _demoAlumniUid,
+      'trainingId': frontendId,
+      'cohortId': cohortFl7Id,
+      'certificateNumber': 'TNT-2025-0067',
+      'isUnlocked': true,
+      'dateIssued': Timestamp.fromDate(now.subtract(const Duration(days: 180))),
+      'pdfUrl': 'https://example.com/certificates/tnt-2025-0067.pdf',
+      'qrCodeData': 'https://thenet.cm/verify/TNT-2025-0067',
+      'createdAt': Timestamp.fromDate(now.subtract(const Duration(days: 180))),
+    });
+
+    // A handful of pending applications across both tracks, for the staff
+    // applications inbox (not built yet) to have something to review once
+    // it is. Not tied to demoStaffUid — applications are reviewed by
+    // whichever staff member picks them up, not pre-assigned.
+    const applications = [
+      (
+        name: 'Fabrice Mbarga',
+        email: 'fabrice.mbarga@example.cm',
+        trainingId: 'training-frontend',
+        cohortId: 'cohort-fl7',
+        code: 'TNT-FL7-0051',
+        daysAgo: 4,
+        note: 'Switched careers from accounting; built a few sites with no-code tools and wants to go deeper.',
+      ),
+      (
+        name: 'Larissa Ebodé',
+        email: 'larissa.ebode@example.cm',
+        trainingId: 'training-data',
+        cohortId: 'cohort-da3',
+        code: 'TNT-DA3-0012',
+        daysAgo: 2,
+        note: 'Works in logistics, wants to move into a data-focused role.',
+      ),
+      (
+        name: 'Steve Talla',
+        email: 'steve.talla@example.cm',
+        trainingId: 'training-frontend',
+        cohortId: null,
+        code: 'TNT-FL-0052',
+        daysAgo: 1,
+        note: 'Recent graduate, no preferred cohort yet.',
+      ),
+    ];
+    for (final application in applications) {
+      await firestore.collection(AppConstants.applicationsCollection).add({
+        'referenceCode': application.code,
+        'applicantName': application.name,
+        'email': application.email,
+        'phone': '+237 690 00 00 00',
+        'trainingId': application.trainingId,
+        'preferredCohortId': application.cohortId,
+        'status': 'submitted',
+        'gender': null,
+        'dateOfBirth': null,
+        'city': null,
+        'highestEducation': null,
+        'motivationNote': application.note,
+        'reviewedByStaffId': null,
+        'reviewedAt': null,
+        'submittedAt': Timestamp.fromDate(now.subtract(Duration(days: application.daysAgo))),
       });
     }
   }

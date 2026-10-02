@@ -37,6 +37,12 @@ class TrainerHomeScreen extends ConsumerWidget {
           padding: EdgeInsets.all(12),
           child: AppLogo(size: 24, color: AppColors.primary),
         ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.settings_outlined, color: AppColors.textPrimary),
+            onPressed: () => context.push('/settings'),
+          ),
+        ],
       ),
       body: SafeArea(
         child: trainerAsync.when(
