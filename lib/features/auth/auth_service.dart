@@ -46,6 +46,16 @@ class AuthService {
     return UserRole.fromString(roleString);
   }
 
+  /// The raw `users/{uid}` fields beyond just `role` — `email`, `fullName`,
+  /// `phone` — for screens that need more than the role alone (e.g. Staff
+  /// Home's greeting). There's no dedicated model for this (staff/admin
+  /// have no profile collection, unlike students/trainers — see
+  /// architecture notes); callers read whichever keys they need.
+  Future<Map<String, dynamic>?> getUserProfile(String uid) async {
+    final doc = await _firestore.collection(AppConstants.usersCollection).doc(uid).get();
+    return doc.data();
+  }
+
   Future<User?> signIn({required String email, required String password}) async {
     final credential = await _firebaseAuthService.signInWithEmailAndPassword(
       email: email,

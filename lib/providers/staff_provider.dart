@@ -5,6 +5,7 @@ import '../data/models/application_model.dart';
 import '../data/models/student_model.dart';
 import '../data/repositories/announcement_repository.dart';
 import '../data/repositories/application_repository.dart';
+import 'auth_provider.dart';
 import 'student_provider.dart';
 
 // Repository providers. Applications and announcements are primarily
@@ -35,4 +36,13 @@ final applicationsByStatusProvider =
 /// cohort" screens.
 final studentRegistryProvider = StreamProvider<List<StudentModel>>((ref) {
   return ref.watch(studentRepositoryProvider).watchAll();
+});
+
+/// The signed-in staff member's `users/{uid}` profile (fullName, email,
+/// phone) — there's no dedicated StaffModel, just this doc (see
+/// AuthService.getUserProfile). Used for Staff Home's greeting.
+final currentStaffProfileProvider = FutureProvider<Map<String, dynamic>?>((ref) {
+  final user = ref.watch(authStateChangesProvider).value;
+  if (user == null) return Future.value(null);
+  return ref.watch(authServiceProvider).getUserProfile(user.uid);
 });

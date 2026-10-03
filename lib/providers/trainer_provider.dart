@@ -45,6 +45,13 @@ final cohortByIdProvider = StreamProvider.family<CohortModel?, String>((ref, coh
   return ref.watch(cohortRepositoryProvider).watchById(cohortId);
 });
 
+/// Every cohort institution-wide, for Staff Home's active/upcoming cohort
+/// counts (client-side filtered by status — same principle as the roster
+/// screen's attendance grouping).
+final allCohortsProvider = StreamProvider<List<CohortModel>>((ref) {
+  return ref.watch(cohortRepositoryProvider).watchAll();
+});
+
 /// All attendance records for a cohort, for the roster screen's
 /// per-student attendance summary (grouped client-side by studentId).
 final cohortAttendanceProvider = StreamProvider.family<List<AttendanceModel>, String>((ref, cohortId) {
