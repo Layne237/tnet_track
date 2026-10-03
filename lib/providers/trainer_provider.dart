@@ -2,18 +2,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/models/attendance_model.dart';
 import '../data/models/cohort_model.dart';
+import '../data/models/grade_model.dart';
 import '../data/models/trainer_model.dart';
 import '../data/repositories/attendance_repository.dart';
 import '../data/repositories/cohort_repository.dart';
+import '../data/repositories/grade_repository.dart';
 import '../data/repositories/trainer_repository.dart';
 import 'auth_provider.dart';
 
-// Repository providers. Cohorts and attendance are primarily written here
-// (trainer roster/attendance-marking flows) and imported elsewhere (staff
-// cohort assignment, student progress views) rather than redeclared.
+// Repository providers. Cohorts, attendance, and grades are primarily
+// written here (trainer roster/attendance-marking/grading flows) and
+// imported elsewhere (staff cohort assignment, student progress views)
+// rather than redeclared.
 final trainerRepositoryProvider = Provider<TrainerRepository>((ref) => TrainerRepository());
 final cohortRepositoryProvider = Provider<CohortRepository>((ref) => CohortRepository());
 final attendanceRepositoryProvider = Provider<AttendanceRepository>((ref) => AttendanceRepository());
+final gradeRepositoryProvider = Provider<GradeRepository>((ref) => GradeRepository());
 
 /// The [TrainerModel] for the currently signed-in user.
 final currentTrainerProvider = StreamProvider<TrainerModel?>((ref) {
@@ -51,4 +55,10 @@ final cohortAttendanceProvider = StreamProvider.family<List<AttendanceModel>, St
 /// screens and the student's own progress view.
 final studentAttendanceProvider = StreamProvider.family<List<AttendanceModel>, String>((ref, studentId) {
   return ref.watch(attendanceRepositoryProvider).watchByStudent(studentId);
+});
+
+/// All evaluations recorded for a cohort, for the Grading & Evaluation
+/// screen's pre-fill.
+final cohortGradesProvider = StreamProvider.family<List<GradeModel>, String>((ref, cohortId) {
+  return ref.watch(gradeRepositoryProvider).watchByCohort(cohortId);
 });

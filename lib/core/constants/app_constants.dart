@@ -23,6 +23,7 @@ class AppConstants {
   static const String applicationsCollection = 'applications';
   static const String announcementsCollection = 'announcements';
   static const String materialsCollection = 'materials';
+  static const String gradesCollection = 'grades';
 
   // Storage paths.
   static const String profilePhotosPath = 'profile_photos';
