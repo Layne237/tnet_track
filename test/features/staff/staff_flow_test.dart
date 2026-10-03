@@ -9,13 +9,17 @@ import 'package:go_router/go_router.dart';
 import 'package:tnet_track/core/mock/mock_backend.dart';
 import 'package:tnet_track/data/models/application_model.dart';
 import 'package:tnet_track/data/models/cohort_model.dart';
+import 'package:tnet_track/data/models/training_model.dart';
 import 'package:tnet_track/data/repositories/application_repository.dart';
 import 'package:tnet_track/data/repositories/cohort_repository.dart';
+import 'package:tnet_track/data/repositories/training_repository.dart';
 import 'package:tnet_track/data/services/firestore_service.dart';
 import 'package:tnet_track/features/auth/auth_service.dart';
+import 'package:tnet_track/features/staff/screens/applications_inbox_screen.dart';
 import 'package:tnet_track/features/staff/screens/staff_home_screen.dart';
 import 'package:tnet_track/providers/auth_provider.dart';
 import 'package:tnet_track/providers/staff_provider.dart';
+import 'package:tnet_track/providers/student_provider.dart' show trainingRepositoryProvider;
 import 'package:tnet_track/providers/trainer_provider.dart' show cohortRepositoryProvider;
 
 FirestoreService<T> service<T>(
@@ -218,5 +222,181 @@ void main() {
     expect(find.text('Pending Applications'), findsOneWidget);
     expect(find.text('1'), findsOneWidget); // the one submitted application
     expect(find.text('0'), findsNWidgets(2)); // Active and Upcoming Cohorts, correctly empty
+  });
+
+  group('Applications Inbox', () {
+    testWidgets('all 3 seeded submitted applications show up in the New tab', (tester) async {
+      await MockBackend.seedIfNeeded();
+      final mockUser = MockUser(uid: 'demo-staff', email: MockBackend.demoStaffEmail);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [authStateChangesProvider.overrideWith((ref) => Stream.value(mockUser))],
+          child: const MaterialApp(home: ApplicationsInboxScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Fabrice Mbarga'), findsOneWidget);
+      expect(find.text('Larissa Ebodé'), findsOneWidget);
+      expect(find.text('Steve Talla'), findsOneWidget);
+      expect(find.text('Approve'), findsNWidgets(3));
+    });
+
+    Future<FakeFirebaseFirestore> pumpInboxWithOneApplication(WidgetTester tester, {String? motivationNote}) async {
+      final fakeFirestore = FakeFirebaseFirestore();
+      const staffUid = 'inbox-staff';
+      await fakeFirestore.collection('users').doc(staffUid).set({
+        'email': 'inbox-staff@test.cm',
+        'fullName': 'Inbox Staffer',
+        'phone': '+237 600 00 00 20',
+        'role': 'staff',
+      });
+      await fakeFirestore.collection('trainings').doc('training-x').set({
+        'title': 'Inbox Track',
+        'description': 'd',
+        'category': null,
+        'durationWeeks': 6,
+        'prerequisites': <String>[],
+        'curriculum': <Map<String, dynamic>>[],
+        'imageUrl': null,
+        'isPublished': true,
+        'createdAt': Timestamp.now(),
+      });
+      await fakeFirestore.collection('applications').doc('app-1').set({
+        'referenceCode': 'TNT-X-0001',
+        'applicantName': 'Jordan Mballa',
+        'email': 'jordan@test.cm',
+        'phone': '+237 600 00 00 21',
+        'trainingId': 'training-x',
+        'preferredCohortId': null,
+        'status': 'submitted',
+        'gender': null,
+        'dateOfBirth': null,
+        'city': null,
+        'highestEducation': null,
+        'motivationNote': motivationNote,
+        'reviewedByStaffId': null,
+        'reviewedAt': null,
+        'submittedAt': Timestamp.now(),
+      });
+
+      final mockUser = MockUser(uid: staffUid, email: 'inbox-staff@test.cm');
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authStateChangesProvider.overrideWith((ref) => Stream.value(mockUser)),
+            applicationRepositoryProvider.overrideWithValue(
+              ApplicationRepository(
+                service: service(fakeFirestore, 'applications', ApplicationModel.fromFirestore, (a) => a.toFirestore()),
+              ),
+            ),
+            trainingRepositoryProvider.overrideWithValue(
+              TrainingRepository(
+                service: service(fakeFirestore, 'trainings', TrainingModel.fromFirestore, (t) => t.toFirestore()),
+              ),
+            ),
+          ],
+          child: const MaterialApp(home: ApplicationsInboxScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return fakeFirestore;
+    }
+
+    testWidgets(
+      'approving moves the application from New to Reviewed (badged Approved) with no manual refresh, and sets reviewedByStaffId/reviewedAt',
+      (tester) async {
+        final fakeFirestore = await pumpInboxWithOneApplication(tester, motivationNote: 'Excited to learn.');
+
+        expect(find.text('Jordan Mballa'), findsOneWidget);
+        expect(find.text('Excited to learn.'), findsOneWidget);
+
+        await tester.tap(find.text('Approve'));
+        await tester.pumpAndSettle();
+
+        // Gone from New — no confirmation dialog needed for Approve, and no
+        // manual refresh call anywhere in _setStatus; this is purely the
+        // live stream re-querying after the status write.
+        expect(find.text('Jordan Mballa'), findsNothing);
+        expect(find.text('Application approved.'), findsOneWidget);
+
+        final doc = await fakeFirestore.collection('applications').doc('app-1').get();
+        expect(doc.data()!['status'], 'approved');
+        expect(doc.data()!['reviewedByStaffId'], 'inbox-staff');
+        expect(doc.data()!['reviewedAt'], isNotNull);
+
+        await tester.tap(find.text('Reviewed'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Jordan Mballa'), findsOneWidget);
+        expect(find.text('Approved'), findsOneWidget);
+      },
+    );
+
+    testWidgets('rejecting asks for confirmation first; cancelling leaves it in New untouched', (tester) async {
+      final fakeFirestore = await pumpInboxWithOneApplication(tester);
+
+      await tester.tap(find.text('Reject'));
+      await tester.pumpAndSettle();
+      expect(find.text('Reject this application?'), findsOneWidget);
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Jordan Mballa'), findsOneWidget); // still in New
+      final doc = await fakeFirestore.collection('applications').doc('app-1').get();
+      expect(doc.data()!['status'], 'submitted'); // untouched
+    });
+
+    testWidgets('confirming rejection moves the application to Reviewed, badged Rejected', (tester) async {
+      final fakeFirestore = await pumpInboxWithOneApplication(tester);
+
+      await tester.tap(find.text('Reject'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reject').last); // the dialog's own Reject button
+      await tester.pumpAndSettle();
+
+      expect(find.text('Jordan Mballa'), findsNothing);
+      final doc = await fakeFirestore.collection('applications').doc('app-1').get();
+      expect(doc.data()!['status'], 'rejected');
+
+      await tester.tap(find.text('Reviewed'));
+      await tester.pumpAndSettle();
+      expect(find.text('Rejected'), findsOneWidget);
+    });
+
+    testWidgets('both tabs show their own empty state when there is nothing to show', (tester) async {
+      final fakeFirestore = FakeFirebaseFirestore();
+      const staffUid = 'empty-inbox-staff';
+      await fakeFirestore.collection('users').doc(staffUid).set({
+        'email': 'empty@test.cm',
+        'fullName': 'Empty Staffer',
+        'phone': '+237 600 00 00 22',
+        'role': 'staff',
+      });
+      final mockUser = MockUser(uid: staffUid, email: 'empty@test.cm');
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authStateChangesProvider.overrideWith((ref) => Stream.value(mockUser)),
+            applicationRepositoryProvider.overrideWithValue(
+              ApplicationRepository(
+                service: service(fakeFirestore, 'applications', ApplicationModel.fromFirestore, (a) => a.toFirestore()),
+              ),
+            ),
+          ],
+          child: const MaterialApp(home: ApplicationsInboxScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('No new applications'), findsOneWidget);
+
+      await tester.tap(find.text('Reviewed'));
+      await tester.pumpAndSettle();
+      expect(find.text('No reviewed applications yet'), findsOneWidget);
+    });
   });
 }
