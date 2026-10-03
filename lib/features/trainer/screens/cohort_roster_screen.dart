@@ -129,7 +129,7 @@ class _RosterBody extends ConsumerWidget {
           children: [
             Expanded(
               child: PrimaryButton(
-                label: 'Mark Attendance',
+                label: 'Attendance',
                 icon: Icons.checklist_outlined,
                 onPressed: () => context.push(AppRoutes.attendanceMarkingPath(cohort.id)),
               ),
@@ -140,6 +140,14 @@ class _RosterBody extends ConsumerWidget {
                 label: 'Grading',
                 icon: Icons.grade_outlined,
                 onPressed: () => context.push(AppRoutes.gradingEvaluationPath(cohort.id)),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: SecondaryButton(
+                label: 'Materials',
+                icon: Icons.upload_file_outlined,
+                onPressed: () => context.push(AppRoutes.materialsUploadPath(cohort.id)),
               ),
             ),
           ],

@@ -11,26 +11,30 @@ import 'package:tnet_track/core/routing/app_router.dart';
 import 'package:tnet_track/data/models/attendance_model.dart';
 import 'package:tnet_track/data/models/certificate_model.dart';
 import 'package:tnet_track/data/models/cohort_model.dart';
+import 'package:tnet_track/data/models/grade_model.dart';
+import 'package:tnet_track/data/models/material_model.dart';
 import 'package:tnet_track/data/models/student_model.dart';
 import 'package:tnet_track/data/models/trainer_model.dart';
 import 'package:tnet_track/data/models/training_model.dart';
 import 'package:tnet_track/data/repositories/attendance_repository.dart';
 import 'package:tnet_track/data/repositories/certificate_repository.dart';
-import 'package:tnet_track/data/models/grade_model.dart';
 import 'package:tnet_track/data/repositories/cohort_repository.dart';
 import 'package:tnet_track/data/repositories/grade_repository.dart';
+import 'package:tnet_track/data/repositories/material_repository.dart';
 import 'package:tnet_track/data/repositories/student_repository.dart';
 import 'package:tnet_track/data/repositories/trainer_repository.dart';
 import 'package:tnet_track/data/repositories/training_repository.dart';
 import 'package:tnet_track/data/services/firestore_service.dart';
+import 'package:tnet_track/features/student/screens/materials_screen.dart';
 import 'package:tnet_track/features/student/screens/my_certificate_screen.dart';
 import 'package:tnet_track/features/trainer/screens/attendance_marking_screen.dart';
 import 'package:tnet_track/features/trainer/screens/cohort_roster_screen.dart';
 import 'package:tnet_track/features/trainer/screens/grading_evaluation_screen.dart';
+import 'package:tnet_track/features/trainer/screens/materials_upload_screen.dart';
 import 'package:tnet_track/features/trainer/screens/trainer_home_screen.dart';
 import 'package:tnet_track/providers/auth_provider.dart';
 import 'package:tnet_track/providers/student_provider.dart'
-    show trainingRepositoryProvider, studentRepositoryProvider, certificateRepositoryProvider;
+    show trainingRepositoryProvider, studentRepositoryProvider, certificateRepositoryProvider, materialRepositoryProvider;
 import 'package:tnet_track/providers/trainer_provider.dart';
 
 /// Builds a [FirestoreService] pointed at an isolated [firestore] instance
@@ -44,8 +48,6 @@ FirestoreService<T> service<T>(
   return FirestoreService<T>(collectionPath: path, fromFirestore: from, toFirestore: to, firestore: firestore);
 }
 
-// TODO: widget/unit tests for the rest of the Trainer flow (materials
-// upload).
 void main() {
   const uid = 'test-trainer';
   const trainingId = 'test-training';
@@ -217,7 +219,7 @@ void main() {
         // demo student in this cohort (modules 1 and 2) — see mock_backend.dart.
         expect(find.text('2/2 sessions'), findsOneWidget);
 
-        await tester.tap(find.text('Mark Attendance'));
+        await tester.tap(find.text('Attendance'));
         await tester.pumpAndSettle();
         expect(find.text('Attendance for cohort-fl7'), findsOneWidget);
       },
@@ -766,6 +768,258 @@ void main() {
 
         expect(find.textContaining('Issued'), findsOneWidget);
         expect(find.text('Will unlock once your training is marked complete'), findsNothing);
+      },
+    );
+  });
+
+  group('Materials Upload', () {
+    const trainerUid = 'test-trainer-4';
+    const trainingId4 = 'test-training-4';
+    const cohortId4 = 'test-cohort-4';
+    const studentUid = 'materials-student';
+
+    Future<FakeFirebaseFirestore> pumpMaterialsUploadScreen(
+      WidgetTester tester, {
+      List<Map<String, dynamic>> existingMaterials = const [],
+    }) async {
+      final fakeFirestore = FakeFirebaseFirestore();
+      await fakeFirestore.collection('trainers').doc(trainerUid).set({
+        'name': 'Trainer Four',
+        'email': 'trainer4@test.cm',
+        'phone': '+237 600 00 00 07',
+        'bio': null,
+        'profilePhotoUrl': null,
+        'specializations': <String>[],
+        'assignedCohortIds': [cohortId4],
+        'isLeadTrainer': true,
+        'createdAt': Timestamp.now(),
+      });
+      await fakeFirestore.collection('trainings').doc(trainingId4).set({
+        'title': 'Materials Track',
+        'description': 'd',
+        'category': null,
+        'durationWeeks': 6,
+        'prerequisites': <String>[],
+        'curriculum': [
+          {'order': 1, 'title': 'Module One', 'description': null},
+          {'order': 2, 'title': 'Module Two', 'description': null},
+        ],
+        'imageUrl': null,
+        'isPublished': true,
+        'createdAt': Timestamp.now(),
+      });
+      await fakeFirestore.collection('cohorts').doc(cohortId4).set({
+        'name': 'MT1',
+        'trainingId': trainingId4,
+        'trainerIds': [trainerUid],
+        'studentIds': [studentUid],
+        'startDate': Timestamp.now(),
+        'endDate': Timestamp.now(),
+        'status': 'active',
+        'maxCapacity': null,
+        'location': null,
+        'schedule': null,
+        'createdAt': Timestamp.now(),
+      });
+      await fakeFirestore.collection('students').doc(studentUid).set({
+        'name': 'Materials Student',
+        'email': '$studentUid@test.cm',
+        'phone': '+237 600 00 00 08',
+        'enrolledTracks': [trainingId4],
+        'currentCohortId': cohortId4,
+        'profilePhotoUrl': null,
+        'status': 'active',
+        'gender': null,
+        'dateOfBirth': null,
+        'city': null,
+        'highestEducation': null,
+        'isEmployed': null,
+        'employer': null,
+        'createdAt': Timestamp.now(),
+      });
+      for (final material in existingMaterials) {
+        await fakeFirestore.collection('materials').add(material);
+      }
+
+      final mockUser = MockUser(uid: trainerUid, email: 'trainer4@test.cm');
+      final router = GoRouter(
+        initialLocation: '/',
+        routes: [
+          GoRoute(path: '/', builder: (context, state) => const MaterialsUploadScreen(cohortId: cohortId4)),
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authStateChangesProvider.overrideWith((ref) => Stream.value(mockUser)),
+            trainerRepositoryProvider.overrideWithValue(
+              TrainerRepository(service: service(fakeFirestore, 'trainers', TrainerModel.fromFirestore, (t) => t.toFirestore())),
+            ),
+            cohortRepositoryProvider.overrideWithValue(
+              CohortRepository(service: service(fakeFirestore, 'cohorts', CohortModel.fromFirestore, (c) => c.toFirestore())),
+            ),
+            trainingRepositoryProvider.overrideWithValue(
+              TrainingRepository(service: service(fakeFirestore, 'trainings', TrainingModel.fromFirestore, (t) => t.toFirestore())),
+            ),
+            materialRepositoryProvider.overrideWithValue(
+              MaterialRepository(service: service(fakeFirestore, 'materials', MaterialModel.fromFirestore, (m) => m.toFirestore())),
+            ),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return fakeFirestore;
+    }
+
+    testWidgets('shows existing materials grouped by module', (tester) async {
+      await pumpMaterialsUploadScreen(
+        tester,
+        existingMaterials: [
+          {
+            'trainingId': trainingId4,
+            'moduleOrder': 1,
+            'title': 'Slides One',
+            'fileType': 'pdf',
+            'fileUrl': 'https://example.com/slides-one',
+            'uploadedByTrainerId': trainerUid,
+            'uploadedAt': Timestamp.now(),
+          },
+          {
+            'trainingId': trainingId4,
+            'moduleOrder': 2,
+            'title': 'Video Two',
+            'fileType': 'video',
+            'fileUrl': 'https://example.com/video-two',
+            'uploadedByTrainerId': trainerUid,
+            'uploadedAt': Timestamp.now(),
+          },
+        ],
+      );
+
+      expect(find.textContaining('Materials Track'), findsWidgets);
+      expect(find.text('Module One'), findsOneWidget);
+      expect(find.text('Slides One'), findsOneWidget);
+      expect(find.text('Module Two'), findsOneWidget);
+      expect(find.text('Video Two'), findsOneWidget);
+    });
+
+    testWidgets('an empty training shows "no materials uploaded yet"', (tester) async {
+      await pumpMaterialsUploadScreen(tester);
+      expect(find.text('No materials uploaded yet'), findsOneWidget);
+    });
+
+    testWidgets('adding a material writes it with the right fields and shows it immediately', (tester) async {
+      final fakeFirestore = await pumpMaterialsUploadScreen(tester);
+
+      await tester.tap(find.text('Add Material').first);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.widgetWithText(TextFormField, 'Title'), 'New Resource');
+      await tester.enterText(find.widgetWithText(TextFormField, 'Link (Google Drive, YouTube, etc.)'), 'https://example.com/new-resource');
+      await tester.tap(find.widgetWithText(DropdownButtonFormField<int?>, 'Module'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Module Two').last); // dropdown menu entry
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Add Material').last); // the sheet's submit button
+      await tester.pumpAndSettle();
+
+      final docs = await fakeFirestore.collection('materials').where('trainingId', isEqualTo: trainingId4).get();
+      expect(docs.docs, hasLength(1));
+      expect(docs.docs.first.data()['title'], 'New Resource');
+      expect(docs.docs.first.data()['moduleOrder'], 2);
+      expect(docs.docs.first.data()['uploadedByTrainerId'], trainerUid);
+      expect(docs.docs.first.data()['fileType'], 'link');
+
+      expect(find.text('New Resource'), findsOneWidget);
+      expect(find.text('Material added.'), findsOneWidget);
+    });
+
+    testWidgets('deleting a material asks for confirmation, then removes it', (tester) async {
+      final fakeFirestore = await pumpMaterialsUploadScreen(
+        tester,
+        existingMaterials: [
+          {
+            'trainingId': trainingId4,
+            'moduleOrder': 1,
+            'title': 'To Delete',
+            'fileType': 'pdf',
+            'fileUrl': 'https://example.com/to-delete',
+            'uploadedByTrainerId': trainerUid,
+            'uploadedAt': Timestamp.now(),
+          },
+        ],
+      );
+
+      await tester.tap(find.byTooltip('Delete'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete this material?'), findsOneWidget);
+
+      // Cancel first — confirms nothing is deleted on a dismissed dialog.
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('To Delete'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Delete'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+
+      final docs = await fakeFirestore.collection('materials').where('trainingId', isEqualTo: trainingId4).get();
+      expect(docs.docs, isEmpty);
+      expect(find.text('To Delete'), findsNothing);
+    });
+
+    testWidgets(
+      'a material added here is immediately visible on the student-side Materials screen',
+      (tester) async {
+        final fakeFirestore = await pumpMaterialsUploadScreen(tester);
+
+        await tester.tap(find.text('Add Material').first);
+        await tester.pumpAndSettle();
+        await tester.enterText(find.widgetWithText(TextFormField, 'Title'), 'Shared Resource');
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Link (Google Drive, YouTube, etc.)'),
+          'https://example.com/shared-resource',
+        );
+        await tester.tap(find.widgetWithText(DropdownButtonFormField<int?>, 'Module'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Module One').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Add Material').last);
+        await tester.pumpAndSettle();
+
+        // Unmount the trainer-side tree (different override count) before
+        // pumping the student-side one — see the Grading & Evaluation
+        // cross-screen test above for why.
+        await tester.pumpWidget(const SizedBox.shrink());
+        final studentMockUser = MockUser(uid: studentUid, email: '$studentUid@test.cm');
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              authStateChangesProvider.overrideWith((ref) => Stream.value(studentMockUser)),
+              studentRepositoryProvider.overrideWithValue(
+                StudentRepository(service: service(fakeFirestore, 'students', StudentModel.fromFirestore, (s) => s.toFirestore())),
+              ),
+              cohortRepositoryProvider.overrideWithValue(
+                CohortRepository(service: service(fakeFirestore, 'cohorts', CohortModel.fromFirestore, (c) => c.toFirestore())),
+              ),
+              trainingRepositoryProvider.overrideWithValue(
+                TrainingRepository(service: service(fakeFirestore, 'trainings', TrainingModel.fromFirestore, (t) => t.toFirestore())),
+              ),
+              materialRepositoryProvider.overrideWithValue(
+                MaterialRepository(service: service(fakeFirestore, 'materials', MaterialModel.fromFirestore, (m) => m.toFirestore())),
+              ),
+            ],
+            child: const MaterialApp(home: MaterialsScreen()),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Shared Resource'), findsOneWidget);
       },
     );
   });

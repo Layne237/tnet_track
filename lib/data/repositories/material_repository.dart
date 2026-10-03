@@ -20,6 +20,12 @@ class MaterialRepository {
     );
   }
 
+  /// Adds a new material with a Firestore-assigned id — used by the
+  /// trainer's upload form, where (unlike attendance/grading) there's no
+  /// natural deterministic id to upsert against; each submission is a
+  /// genuinely new list item, same as how the seed data creates these.
+  Future<void> add(MaterialModel material) => _service.add(material);
+
   Future<void> create(String id, MaterialModel material) => _service.set(id, material);
 
   Future<void> update(String id, Map<String, dynamic> data) => _service.update(id, data);

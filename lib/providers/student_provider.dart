@@ -77,6 +77,13 @@ final myTrainingMaterialsProvider = StreamProvider<List<MaterialModel>>((ref) {
   return ref.watch(materialRepositoryProvider).watchByTraining(cohort.trainingId);
 });
 
+/// Materials for an arbitrary track by id, for the trainer's Materials
+/// Upload screen (reached with a cohortId -> trainingId, not the signed-in
+/// student's own current one).
+final materialsByTrainingProvider = StreamProvider.family<List<MaterialModel>, String>((ref, trainingId) {
+  return ref.watch(materialRepositoryProvider).watchByTraining(trainingId);
+});
+
 /// Announcements relevant to the signed-in student, newest first: broadcasts
 /// (no cohort/track target), ones aimed at their current cohort, and ones
 /// aimed at that cohort's track. Reuses the shared newest-first stream from
