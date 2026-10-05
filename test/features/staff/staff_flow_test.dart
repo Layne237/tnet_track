@@ -9,17 +9,20 @@ import 'package:go_router/go_router.dart';
 import 'package:tnet_track/core/mock/mock_backend.dart';
 import 'package:tnet_track/data/models/application_model.dart';
 import 'package:tnet_track/data/models/cohort_model.dart';
+import 'package:tnet_track/data/models/student_model.dart';
 import 'package:tnet_track/data/models/training_model.dart';
 import 'package:tnet_track/data/repositories/application_repository.dart';
 import 'package:tnet_track/data/repositories/cohort_repository.dart';
+import 'package:tnet_track/data/repositories/student_repository.dart';
 import 'package:tnet_track/data/repositories/training_repository.dart';
 import 'package:tnet_track/data/services/firestore_service.dart';
 import 'package:tnet_track/features/auth/auth_service.dart';
 import 'package:tnet_track/features/staff/screens/applications_inbox_screen.dart';
 import 'package:tnet_track/features/staff/screens/staff_home_screen.dart';
+import 'package:tnet_track/features/staff/screens/student_registry_screen.dart';
 import 'package:tnet_track/providers/auth_provider.dart';
 import 'package:tnet_track/providers/staff_provider.dart';
-import 'package:tnet_track/providers/student_provider.dart' show trainingRepositoryProvider;
+import 'package:tnet_track/providers/student_provider.dart' show trainingRepositoryProvider, studentRepositoryProvider;
 import 'package:tnet_track/providers/trainer_provider.dart' show cohortRepositoryProvider;
 
 FirestoreService<T> service<T>(
@@ -397,6 +400,220 @@ void main() {
       await tester.tap(find.text('Reviewed'));
       await tester.pumpAndSettle();
       expect(find.text('No reviewed applications yet'), findsOneWidget);
+    });
+  });
+
+  group('Student Registry', () {
+    testWidgets('against the real seeded MockBackend data: all 3 seeded students show up', (tester) async {
+      await MockBackend.seedIfNeeded();
+      final mockUser = MockUser(uid: 'demo-staff', email: MockBackend.demoStaffEmail);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [authStateChangesProvider.overrideWith((ref) => Stream.value(mockUser))],
+          child: const MaterialApp(home: StudentRegistryScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Aïcha Mballa'), findsOneWidget);
+      expect(find.text('Hervé Nkoulou'), findsOneWidget);
+      expect(find.text('Sandrine Eyenga'), findsOneWidget);
+    });
+
+    Future<FakeFirebaseFirestore> pumpRegistryWithStudents(WidgetTester tester) async {
+      final fakeFirestore = FakeFirebaseFirestore();
+      const staffUid = 'registry-staff';
+      await fakeFirestore.collection('users').doc(staffUid).set({
+        'email': 'registry-staff@test.cm',
+        'fullName': 'Registry Staffer',
+        'phone': '+237 600 00 00 30',
+        'role': 'staff',
+      });
+      await fakeFirestore.collection('trainings').doc('training-fe').set({
+        'title': 'Frontend Track',
+        'description': 'd',
+        'category': null,
+        'durationWeeks': 6,
+        'prerequisites': <String>[],
+        'curriculum': <Map<String, dynamic>>[],
+        'imageUrl': null,
+        'isPublished': true,
+        'createdAt': Timestamp.now(),
+      });
+      await fakeFirestore.collection('trainings').doc('training-da').set({
+        'title': 'Data Track',
+        'description': 'd',
+        'category': null,
+        'durationWeeks': 6,
+        'prerequisites': <String>[],
+        'curriculum': <Map<String, dynamic>>[],
+        'imageUrl': null,
+        'isPublished': true,
+        'createdAt': Timestamp.now(),
+      });
+
+      const students = [
+        (id: 's1', name: 'Alice Fotso', track: 'training-fe', status: 'active', cohortId: 'cohort-1'),
+        (id: 's2', name: 'Bruno Mballa', track: 'training-fe', status: 'completed', cohortId: null),
+        (id: 's3', name: 'Alice Ngo', track: 'training-da', status: 'active', cohortId: 'cohort-2'),
+      ];
+      for (final student in students) {
+        await fakeFirestore.collection('students').doc(student.id).set({
+          'name': student.name,
+          'email': '${student.id}@test.cm',
+          'phone': '+237 600 00 00 3${student.id}',
+          'enrolledTracks': [student.track],
+          'currentCohortId': student.cohortId,
+          'profilePhotoUrl': null,
+          'status': student.status,
+          'gender': null,
+          'dateOfBirth': null,
+          'city': null,
+          'highestEducation': null,
+          'isEmployed': null,
+          'employer': null,
+          'createdAt': Timestamp.now(),
+        });
+      }
+
+      final mockUser = MockUser(uid: staffUid, email: 'registry-staff@test.cm');
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authStateChangesProvider.overrideWith((ref) => Stream.value(mockUser)),
+            studentRepositoryProvider.overrideWithValue(
+              StudentRepository(service: service(fakeFirestore, 'students', StudentModel.fromFirestore, (s) => s.toFirestore())),
+            ),
+            trainingRepositoryProvider.overrideWithValue(
+              TrainingRepository(
+                service: service(fakeFirestore, 'trainings', TrainingModel.fromFirestore, (t) => t.toFirestore()),
+              ),
+            ),
+          ],
+          child: const MaterialApp(home: StudentRegistryScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return fakeFirestore;
+    }
+
+    testWidgets('search, track filter, and status filter all narrow the list together, not independently', (
+      tester,
+    ) async {
+      await pumpRegistryWithStudents(tester);
+
+      // Unfiltered: all 3.
+      expect(find.text('Alice Fotso'), findsOneWidget);
+      expect(find.text('Bruno Mballa'), findsOneWidget);
+      expect(find.text('Alice Ngo'), findsOneWidget);
+
+      // Search alone: "Alice" matches 2 of the 3 (Fotso and Ngo), not Bruno.
+      await tester.enterText(find.byType(TextField), 'Alice');
+      await tester.pumpAndSettle();
+      expect(find.text('Alice Fotso'), findsOneWidget);
+      expect(find.text('Alice Ngo'), findsOneWidget);
+      expect(find.text('Bruno Mballa'), findsNothing);
+
+      // Search "Alice" + track filter "Frontend Track": only Alice Fotso —
+      // Alice Ngo is on the Data track, so the two filters combine with AND,
+      // they don't just independently override each other.
+      await tester.tap(find.widgetWithText(DropdownButtonFormField<String?>, 'All').first); // Track dropdown
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Frontend Track').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Alice Fotso'), findsOneWidget);
+      expect(find.text('Alice Ngo'), findsNothing);
+      expect(find.text('Bruno Mballa'), findsNothing);
+
+      // Clear search, keep the track filter, add a status filter: Frontend
+      // Track + "Completed" should leave only Bruno (active Alice Fotso
+      // excluded), proving the search box isn't what's doing the filtering.
+      await tester.enterText(find.byType(TextField), '');
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(DropdownButtonFormField<EnrollmentStatus?>, 'All'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Completed').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Bruno Mballa'), findsOneWidget);
+      expect(find.text('Alice Fotso'), findsNothing);
+      expect(find.text('Alice Ngo'), findsNothing);
+    });
+
+    testWidgets('no matches is shown distinctly from a genuinely empty registry', (tester) async {
+      await pumpRegistryWithStudents(tester);
+
+      await tester.enterText(find.byType(TextField), 'Nobody Named This');
+      await tester.pumpAndSettle();
+
+      expect(find.text('No matches'), findsOneWidget);
+      expect(find.text('No students yet'), findsNothing); // registry isn't actually empty
+    });
+
+    testWidgets('tapping a student opens a read-only detail sheet; Assign to Cohort only shows when unassigned', (
+      tester,
+    ) async {
+      await pumpRegistryWithStudents(tester);
+
+      // Bruno has no currentCohortId.
+      await tester.tap(find.text('Bruno Mballa'));
+      await tester.pumpAndSettle();
+      expect(find.text('Completed'), findsWidgets); // status badge in the sheet
+      expect(find.text('Assign to Cohort'), findsOneWidget);
+
+      // Dismiss by tapping the scrim above the sheet (showModalBottomSheet is
+      // dismissible by default) — tap a point near the top of the screen,
+      // outside the sheet's own content.
+      await tester.tapAt(const Offset(20, 20));
+      await tester.pumpAndSettle();
+
+      // Alice Fotso has a currentCohortId — no Assign to Cohort action.
+      await tester.tap(find.text('Alice Fotso'));
+      await tester.pumpAndSettle();
+      expect(find.text('Assign to Cohort'), findsNothing);
+    });
+
+    testWidgets('tapping Assign to Cohort navigates to the correct per-student route', (tester) async {
+      final fakeFirestore = await pumpRegistryWithStudents(tester);
+
+      final router = GoRouter(
+        initialLocation: '/students',
+        routes: [
+          GoRoute(path: '/students', builder: (context, state) => const StudentRegistryScreen()),
+          GoRoute(
+            path: '/staff/students/:studentId/assign-cohort',
+            builder: (context, state) => Scaffold(body: Text('Assign for ${state.pathParameters['studentId']}')),
+          ),
+        ],
+      );
+      final mockUser = MockUser(uid: 'registry-staff', email: 'registry-staff@test.cm');
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authStateChangesProvider.overrideWith((ref) => Stream.value(mockUser)),
+            studentRepositoryProvider.overrideWithValue(
+              StudentRepository(service: service(fakeFirestore, 'students', StudentModel.fromFirestore, (s) => s.toFirestore())),
+            ),
+            trainingRepositoryProvider.overrideWithValue(
+              TrainingRepository(
+                service: service(fakeFirestore, 'trainings', TrainingModel.fromFirestore, (t) => t.toFirestore()),
+              ),
+            ),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Bruno Mballa'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Assign to Cohort'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Assign for s2'), findsOneWidget);
     });
   });
 }

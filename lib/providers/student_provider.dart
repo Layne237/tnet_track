@@ -42,6 +42,15 @@ final allTrainingsProvider = StreamProvider<List<TrainingModel>>((ref) {
   return ref.watch(trainingRepositoryProvider).watchPublished();
 });
 
+/// Every track regardless of publish status, for staff/admin screens that
+/// need the full catalog (e.g. Student Registry's track filter — a student
+/// can be enrolled in a track that's since been unpublished/archived).
+/// Unlike [allTrainingsProvider], which is published-only for the public
+/// browse flow.
+final allTrainingsForStaffProvider = StreamProvider<List<TrainingModel>>((ref) {
+  return ref.watch(trainingRepositoryProvider).watchAll();
+});
+
 /// A single track by id, for the public program detail screen.
 final trainingByIdProvider = StreamProvider.family<TrainingModel?, String>((ref, trainingId) {
   return ref.watch(trainingRepositoryProvider).watchById(trainingId);

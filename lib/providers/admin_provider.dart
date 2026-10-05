@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../data/models/cohort_model.dart';
 import '../data/models/student_model.dart';
 import '../data/models/trainer_model.dart';
 import 'staff_provider.dart';
@@ -11,11 +10,11 @@ final allTrainersProvider = StreamProvider<List<TrainerModel>>((ref) {
   return ref.watch(trainerRepositoryProvider).watchAll();
 });
 
-/// All cohorts, for admin's training-programs management and analytics
-/// screens.
-final allCohortsProvider = StreamProvider<List<CohortModel>>((ref) {
-  return ref.watch(cohortRepositoryProvider).watchAll();
-});
+// allCohortsProvider (used by admin's training-programs management and
+// analytics screens too) lives in trainer_provider.dart, declared once
+// alongside cohortRepositoryProvider which it wraps — don't redeclare it
+// here; it was duplicated by mistake once already (fixed 2026-10-05, see
+// staff_home_screen.dart's import of the trainer_provider.dart version).
 
 /// Institution-wide enrollment summary, computed client-side from the
 /// student registry. Backs the analytics-home KPI tiles (completion rate,
