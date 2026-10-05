@@ -56,6 +56,20 @@ class AuthService {
     return doc.data();
   }
 
+  /// The uid of an existing `users/{uid}` doc with this email, or null if no
+  /// account has signed up with it yet. Used to link an approved application
+  /// to the applicant's real account (if they already created one) rather
+  /// than minting a second identity for the same person — see Assign to
+  /// Cohort (Screen 24).
+  Future<String?> findUserIdByEmail(String email) async {
+    final results = await _firestore
+        .collection(AppConstants.usersCollection)
+        .where('email', isEqualTo: email)
+        .limit(1)
+        .get();
+    return results.docs.isEmpty ? null : results.docs.first.id;
+  }
+
   Future<User?> signIn({required String email, required String password}) async {
     final credential = await _firebaseAuthService.signInWithEmailAndPassword(
       email: email,

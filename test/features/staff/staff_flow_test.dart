@@ -10,20 +10,24 @@ import 'package:tnet_track/core/mock/mock_backend.dart';
 import 'package:tnet_track/data/models/application_model.dart';
 import 'package:tnet_track/data/models/cohort_model.dart';
 import 'package:tnet_track/data/models/student_model.dart';
+import 'package:tnet_track/data/models/trainer_model.dart';
 import 'package:tnet_track/data/models/training_model.dart';
 import 'package:tnet_track/data/repositories/application_repository.dart';
 import 'package:tnet_track/data/repositories/cohort_repository.dart';
 import 'package:tnet_track/data/repositories/student_repository.dart';
+import 'package:tnet_track/data/repositories/trainer_repository.dart';
 import 'package:tnet_track/data/repositories/training_repository.dart';
 import 'package:tnet_track/data/services/firestore_service.dart';
 import 'package:tnet_track/features/auth/auth_service.dart';
 import 'package:tnet_track/features/staff/screens/applications_inbox_screen.dart';
+import 'package:tnet_track/features/staff/screens/assign_cohort_screen.dart';
 import 'package:tnet_track/features/staff/screens/staff_home_screen.dart';
 import 'package:tnet_track/features/staff/screens/student_registry_screen.dart';
+import 'package:tnet_track/features/student/screens/student_home_screen.dart';
 import 'package:tnet_track/providers/auth_provider.dart';
 import 'package:tnet_track/providers/staff_provider.dart';
 import 'package:tnet_track/providers/student_provider.dart' show trainingRepositoryProvider, studentRepositoryProvider;
-import 'package:tnet_track/providers/trainer_provider.dart' show cohortRepositoryProvider;
+import 'package:tnet_track/providers/trainer_provider.dart' show cohortRepositoryProvider, trainerRepositoryProvider;
 
 FirestoreService<T> service<T>(
   FakeFirebaseFirestore firestore,
@@ -615,5 +619,512 @@ void main() {
 
       expect(find.text('Assign for s2'), findsOneWidget);
     });
+  });
+
+  group('Assign to Cohort', () {
+    // AssignCohortScreen's success path calls `context.pop()` (go_router),
+    // which throws "There is nothing to pop" on a single-page stack — so
+    // any test that completes a successful assign needs a real 2-page
+    // GoRouter stack (a base route plus the assign route pushed onto it),
+    // not a bare `MaterialApp(home: ...)`. Tests that never reach a
+    // successful assign (not-found states, a disabled-full-cohort check)
+    // don't need this.
+    Future<({FakeFirebaseFirestore firestore, String applicationId, String cohortId, GoRouter router})>
+        pumpAssignFromApplication(WidgetTester tester, {String? matchedUserEmail}) async {
+      final fakeFirestore = FakeFirebaseFirestore();
+      const staffUid = 'assign-staff';
+      await fakeFirestore.collection('users').doc(staffUid).set({
+        'email': 'assign-staff@test.cm',
+        'fullName': 'Assign Staffer',
+        'phone': '+237 600 00 00 50',
+        'role': 'staff',
+      });
+      if (matchedUserEmail != null) {
+        await fakeFirestore.collection('users').doc('matched-uid').set({
+          'email': matchedUserEmail,
+          'fullName': 'Nouvel Applicant',
+          'phone': '+237 600 00 00 51',
+          'role': 'student',
+        });
+      }
+      await fakeFirestore.collection('trainings').doc('training-x').set({
+        'title': 'Test Track',
+        'description': 'd',
+        'category': null,
+        'durationWeeks': 6,
+        'prerequisites': <String>[],
+        'curriculum': <Map<String, dynamic>>[],
+        'imageUrl': null,
+        'isPublished': true,
+        'createdAt': Timestamp.now(),
+      });
+      const cohortId = 'cohort-x';
+      await fakeFirestore.collection('cohorts').doc(cohortId).set({
+        'name': 'X1',
+        'trainingId': 'training-x',
+        'trainerIds': <String>[],
+        'studentIds': <String>[],
+        'startDate': Timestamp.now(),
+        'endDate': Timestamp.now(),
+        'status': 'upcoming',
+        'maxCapacity': 5,
+        'location': null,
+        'schedule': null,
+        'createdAt': Timestamp.now(),
+      });
+      const applicationId = 'app-assign-1';
+      await fakeFirestore.collection('applications').doc(applicationId).set({
+        'referenceCode': 'TNT-X-0099',
+        'applicantName': 'Nouvel Applicant',
+        'email': matchedUserEmail ?? 'nouvel.applicant@test.cm',
+        'phone': '+237 600 00 00 52',
+        'trainingId': 'training-x',
+        'preferredCohortId': cohortId,
+        'status': 'approved',
+        'gender': null,
+        'dateOfBirth': null,
+        'city': null,
+        'highestEducation': null,
+        'motivationNote': null,
+        'reviewedByStaffId': staffUid,
+        'reviewedAt': Timestamp.now(),
+        'submittedAt': Timestamp.now(),
+      });
+
+      final mockUser = MockUser(uid: staffUid, email: 'assign-staff@test.cm');
+      final router = GoRouter(
+        initialLocation: '/base',
+        routes: [
+          GoRoute(path: '/base', builder: (context, state) => const Scaffold(body: SizedBox.shrink())),
+          GoRoute(
+            path: '/assign',
+            builder: (context, state) => AssignCohortScreen(applicationId: applicationId),
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authStateChangesProvider.overrideWith((ref) => Stream.value(mockUser)),
+            authServiceProvider.overrideWithValue(AuthService(firestore: fakeFirestore)),
+            applicationRepositoryProvider.overrideWithValue(
+              ApplicationRepository(
+                service: service(fakeFirestore, 'applications', ApplicationModel.fromFirestore, (a) => a.toFirestore()),
+              ),
+            ),
+            trainingRepositoryProvider.overrideWithValue(
+              TrainingRepository(
+                service: service(fakeFirestore, 'trainings', TrainingModel.fromFirestore, (t) => t.toFirestore()),
+              ),
+            ),
+            cohortRepositoryProvider.overrideWithValue(
+              CohortRepository(
+                service: service(fakeFirestore, 'cohorts', CohortModel.fromFirestore, (c) => c.toFirestore()),
+              ),
+            ),
+            studentRepositoryProvider.overrideWithValue(
+              StudentRepository(
+                service: service(fakeFirestore, 'students', StudentModel.fromFirestore, (s) => s.toFirestore()),
+              ),
+            ),
+            trainerRepositoryProvider.overrideWithValue(
+              TrainerRepository(
+                service: service(fakeFirestore, 'trainers', TrainerModel.fromFirestore, (t) => t.toFirestore()),
+              ),
+            ),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+      router.push('/assign');
+      await tester.pumpAndSettle();
+
+      return (firestore: fakeFirestore, applicationId: applicationId, cohortId: cohortId, router: router);
+    }
+
+    testWidgets(
+      'against the real seeded MockBackend data: approving then assigning Fabrice Mbarga creates a real '
+      'StudentModel, adds him to cohort-fl7.studentIds, and sets his currentCohortId',
+      (tester) async {
+        await MockBackend.seedIfNeeded();
+
+        final matches =
+            await MockBackend.firestore.collection('applications').where('applicantName', isEqualTo: 'Fabrice Mbarga').get();
+        final applicationId = matches.docs.first.id;
+        await MockBackend.firestore.collection('applications').doc(applicationId).update({'status': 'approved'});
+
+        final mockUser = MockUser(uid: 'demo-staff', email: MockBackend.demoStaffEmail);
+        final router = GoRouter(
+          initialLocation: '/base',
+          routes: [
+            GoRoute(path: '/base', builder: (context, state) => const Scaffold(body: SizedBox.shrink())),
+            GoRoute(
+              path: '/assign',
+              builder: (context, state) => AssignCohortScreen(applicationId: applicationId),
+            ),
+          ],
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [authStateChangesProvider.overrideWith((ref) => Stream.value(mockUser))],
+            child: MaterialApp.router(routerConfig: router),
+          ),
+        );
+        await tester.pumpAndSettle();
+        router.push('/assign');
+        await tester.pumpAndSettle();
+
+        expect(find.text('Fabrice Mbarga'), findsOneWidget);
+        expect(find.text('fabrice.mbarga@example.cm'), findsOneWidget);
+        expect(find.text('Applied to Frontend Development'), findsOneWidget);
+
+        // cohort-fl7 is his preferredCohortId — Assign should already be
+        // enabled without tapping any cohort option first, proving the
+        // preselection.
+        await tester.tap(find.text('Assign'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Student assigned to cohort.'), findsOneWidget);
+
+        final student = await StudentRepository().getById(applicationId);
+        expect(student, isNotNull);
+        expect(student!.name, 'Fabrice Mbarga');
+        expect(student.currentCohortId, 'cohort-fl7');
+        expect(student.enrolledTracks, contains('training-frontend'));
+        expect(student.status, EnrollmentStatus.active);
+
+        final cohort = await CohortRepository().getById('cohort-fl7');
+        expect(cohort!.studentIds, contains(applicationId));
+      },
+    );
+
+    testWidgets(
+      'tapping Assign again after a successful assignment (retrying, or re-opening the same approved card) is '
+      'blocked rather than duplicating anything — exactly one student doc and one studentIds entry',
+      (tester) async {
+        final result = await pumpAssignFromApplication(tester);
+
+        await tester.tap(find.text('Assign')); // preferredCohortId preselects cohort-x
+        await tester.pumpAndSettle();
+        expect(find.text('Student assigned to cohort.'), findsOneWidget);
+        // The success SnackBar has no running animation while visible (just a
+        // Timer), so pumpAndSettle() alone can return before it's gone,
+        // leaving its overlay sitting over the next page's button — pump
+        // past its default duration explicitly (same gotcha as Applications
+        // Inbox's sequential-tap tests).
+        await tester.pump(const Duration(seconds: 5));
+
+        result.router.push('/assign');
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Assign'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('This student is already in this cohort.'), findsOneWidget);
+
+        final students = await result.firestore.collection('students').get();
+        expect(students.docs.length, 1);
+        final cohortDoc = await result.firestore.collection('cohorts').doc(result.cohortId).get();
+        final studentIds = List<String>.from(cohortDoc.data()!['studentIds'] as List);
+        expect(studentIds, [result.applicationId]);
+      },
+    );
+
+    testWidgets(
+      'when the applicant already has a users/{uid} account (matched by email), the student doc is created '
+      'under that uid rather than a newly generated id',
+      (tester) async {
+        final result = await pumpAssignFromApplication(tester, matchedUserEmail: 'existing.person@test.cm');
+
+        await tester.tap(find.text('Assign'));
+        await tester.pumpAndSettle();
+        expect(find.text('Student assigned to cohort.'), findsOneWidget);
+
+        final matchedDoc = await result.firestore.collection('students').doc('matched-uid').get();
+        expect(matchedDoc.exists, isTrue);
+        expect(matchedDoc.data()!['email'], 'existing.person@test.cm');
+
+        final fallbackDoc = await result.firestore.collection('students').doc(result.applicationId).get();
+        expect(fallbackDoc.exists, isFalse); // did NOT fall back to a generated/application-based id
+      },
+    );
+
+    testWidgets('a full cohort is shown but disabled, and cannot be selected', (tester) async {
+      final fakeFirestore = FakeFirebaseFirestore();
+      await fakeFirestore.collection('trainings').doc('training-full').set({
+        'title': 'Full Track',
+        'description': 'd',
+        'category': null,
+        'durationWeeks': 6,
+        'prerequisites': <String>[],
+        'curriculum': <Map<String, dynamic>>[],
+        'imageUrl': null,
+        'isPublished': true,
+        'createdAt': Timestamp.now(),
+      });
+      await fakeFirestore.collection('cohorts').doc('cohort-full').set({
+        'name': 'F1',
+        'trainingId': 'training-full',
+        'trainerIds': <String>[],
+        'studentIds': ['someone-else'],
+        'startDate': Timestamp.now(),
+        'endDate': Timestamp.now(),
+        'status': 'upcoming',
+        'maxCapacity': 1,
+        'location': null,
+        'schedule': null,
+        'createdAt': Timestamp.now(),
+      });
+      const applicationId = 'app-full-1';
+      await fakeFirestore.collection('applications').doc(applicationId).set({
+        'referenceCode': 'TNT-F-0001',
+        'applicantName': 'Late Applicant',
+        'email': 'late@test.cm',
+        'phone': '+237 600 00 00 60',
+        'trainingId': 'training-full',
+        'preferredCohortId': null,
+        'status': 'approved',
+        'gender': null,
+        'dateOfBirth': null,
+        'city': null,
+        'highestEducation': null,
+        'motivationNote': null,
+        'reviewedByStaffId': 'staff-1',
+        'reviewedAt': Timestamp.now(),
+        'submittedAt': Timestamp.now(),
+      });
+
+      final mockUser = MockUser(uid: 'full-staff', email: 'full-staff@test.cm');
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authStateChangesProvider.overrideWith((ref) => Stream.value(mockUser)),
+            applicationRepositoryProvider.overrideWithValue(
+              ApplicationRepository(
+                service: service(fakeFirestore, 'applications', ApplicationModel.fromFirestore, (a) => a.toFirestore()),
+              ),
+            ),
+            trainingRepositoryProvider.overrideWithValue(
+              TrainingRepository(
+                service: service(fakeFirestore, 'trainings', TrainingModel.fromFirestore, (t) => t.toFirestore()),
+              ),
+            ),
+            cohortRepositoryProvider.overrideWithValue(
+              CohortRepository(
+                service: service(fakeFirestore, 'cohorts', CohortModel.fromFirestore, (c) => c.toFirestore()),
+              ),
+            ),
+          ],
+          child: MaterialApp(home: AssignCohortScreen(applicationId: applicationId)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Full'), findsOneWidget);
+      await tester.tap(find.text('Full')); // tapping the full card's own label — no-op, AppCard.onTap is null when full
+      await tester.pumpAndSettle();
+
+      final assignButton = tester.widget<ElevatedButton>(find.byType(ElevatedButton));
+      expect(assignButton.onPressed, isNull); // stays disabled — nothing got selected
+    });
+
+    testWidgets('no eligible cohorts for the application\'s track shows a distinct empty state', (tester) async {
+      final fakeFirestore = FakeFirebaseFirestore();
+      await fakeFirestore.collection('trainings').doc('training-lonely').set({
+        'title': 'Lonely Track',
+        'description': 'd',
+        'category': null,
+        'durationWeeks': 6,
+        'prerequisites': <String>[],
+        'curriculum': <Map<String, dynamic>>[],
+        'imageUrl': null,
+        'isPublished': true,
+        'createdAt': Timestamp.now(),
+      });
+      const applicationId = 'app-lonely-1';
+      await fakeFirestore.collection('applications').doc(applicationId).set({
+        'referenceCode': 'TNT-L-0001',
+        'applicantName': 'Lonely Applicant',
+        'email': 'lonely@test.cm',
+        'phone': '+237 600 00 00 70',
+        'trainingId': 'training-lonely',
+        'preferredCohortId': null,
+        'status': 'approved',
+        'gender': null,
+        'dateOfBirth': null,
+        'city': null,
+        'highestEducation': null,
+        'motivationNote': null,
+        'reviewedByStaffId': 'staff-1',
+        'reviewedAt': Timestamp.now(),
+        'submittedAt': Timestamp.now(),
+      });
+
+      final mockUser = MockUser(uid: 'lonely-staff', email: 'lonely-staff@test.cm');
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authStateChangesProvider.overrideWith((ref) => Stream.value(mockUser)),
+            applicationRepositoryProvider.overrideWithValue(
+              ApplicationRepository(
+                service: service(fakeFirestore, 'applications', ApplicationModel.fromFirestore, (a) => a.toFirestore()),
+              ),
+            ),
+            trainingRepositoryProvider.overrideWithValue(
+              TrainingRepository(
+                service: service(fakeFirestore, 'trainings', TrainingModel.fromFirestore, (t) => t.toFirestore()),
+              ),
+            ),
+            cohortRepositoryProvider.overrideWithValue(
+              CohortRepository(
+                service: service(fakeFirestore, 'cohorts', CohortModel.fromFirestore, (c) => c.toFirestore()),
+              ),
+            ),
+          ],
+          child: MaterialApp(home: AssignCohortScreen(applicationId: applicationId)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('No open cohorts for this track yet.'), findsOneWidget);
+    });
+
+    testWidgets(
+      "end-to-end: assigning the sparse demo student (Hervé, no cohort) through this screen makes Student Home "
+      'show that cohort immediately after',
+      (tester) async {
+        await MockBackend.seedIfNeeded();
+        const studentUid = 'demo-student-2';
+
+        final staffUser = MockUser(uid: 'demo-staff', email: MockBackend.demoStaffEmail);
+        final router = GoRouter(
+          initialLocation: '/base',
+          routes: [
+            GoRoute(path: '/base', builder: (context, state) => const Scaffold(body: SizedBox.shrink())),
+            GoRoute(
+              path: '/assign',
+              builder: (context, state) => const AssignCohortScreen(studentId: studentUid),
+            ),
+          ],
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [authStateChangesProvider.overrideWith((ref) => Stream.value(staffUser))],
+            child: MaterialApp.router(routerConfig: router),
+          ),
+        );
+        await tester.pumpAndSettle();
+        router.push('/assign');
+        await tester.pumpAndSettle();
+
+        // No preferredCohortId for a direct student assignment — pick the
+        // upcoming Data Analysis cohort (DA3) explicitly.
+        await tester.tap(find.textContaining('DA3'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Assign'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Student assigned to cohort.'), findsOneWidget);
+
+        // Switch the tree to the signed-in student's own Student Home.
+        await tester.pumpWidget(const SizedBox.shrink());
+        final studentUser = MockUser(uid: studentUid, email: MockBackend.demoStudent2Email);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [authStateChangesProvider.overrideWith((ref) => Stream.value(studentUser))],
+            child: const MaterialApp(home: StudentHomeScreen()),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Data Analysis'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Applications Inbox: an approved card has an Assign to Cohort button that navigates to the application '
+      'entry point',
+      (tester) async {
+        final fakeFirestore = FakeFirebaseFirestore();
+        const staffUid = 'inbox-assign-staff';
+        await fakeFirestore.collection('users').doc(staffUid).set({
+          'email': 'inbox-assign-staff@test.cm',
+          'fullName': 'Inbox Assign Staffer',
+          'phone': '+237 600 00 00 80',
+          'role': 'staff',
+        });
+        await fakeFirestore.collection('trainings').doc('training-y').set({
+          'title': 'Inbox Assign Track',
+          'description': 'd',
+          'category': null,
+          'durationWeeks': 6,
+          'prerequisites': <String>[],
+          'curriculum': <Map<String, dynamic>>[],
+          'imageUrl': null,
+          'isPublished': true,
+          'createdAt': Timestamp.now(),
+        });
+        const applicationId = 'app-inbox-approved-1';
+        await fakeFirestore.collection('applications').doc(applicationId).set({
+          'referenceCode': 'TNT-Y-0001',
+          'applicantName': 'Approved Applicant',
+          'email': 'approved@test.cm',
+          'phone': '+237 600 00 00 81',
+          'trainingId': 'training-y',
+          'preferredCohortId': null,
+          'status': 'approved',
+          'gender': null,
+          'dateOfBirth': null,
+          'city': null,
+          'highestEducation': null,
+          'motivationNote': null,
+          'reviewedByStaffId': staffUid,
+          'reviewedAt': Timestamp.now(),
+          'submittedAt': Timestamp.now(),
+        });
+
+        final mockUser = MockUser(uid: staffUid, email: 'inbox-assign-staff@test.cm');
+        final router = GoRouter(
+          initialLocation: '/inbox',
+          routes: [
+            GoRoute(path: '/inbox', builder: (context, state) => const ApplicationsInboxScreen()),
+            GoRoute(
+              path: '/staff/applications/:applicationId/assign-cohort',
+              builder: (context, state) => Scaffold(body: Text('Assign for app ${state.pathParameters['applicationId']}')),
+            ),
+          ],
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              authStateChangesProvider.overrideWith((ref) => Stream.value(mockUser)),
+              applicationRepositoryProvider.overrideWithValue(
+                ApplicationRepository(
+                  service: service(fakeFirestore, 'applications', ApplicationModel.fromFirestore, (a) => a.toFirestore()),
+                ),
+              ),
+              trainingRepositoryProvider.overrideWithValue(
+                TrainingRepository(
+                  service: service(fakeFirestore, 'trainings', TrainingModel.fromFirestore, (t) => t.toFirestore()),
+                ),
+              ),
+            ],
+            child: MaterialApp.router(routerConfig: router),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Reviewed'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Assign to Cohort'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Assign for app $applicationId'), findsOneWidget);
+      },
+    );
   });
 }

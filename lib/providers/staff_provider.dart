@@ -32,6 +32,12 @@ final applicationsByStatusProvider =
   return ref.watch(applicationRepositoryProvider).watchByStatus(status);
 });
 
+/// A single application by id, for the Assign to Cohort screen's
+/// application entry point.
+final applicationByIdProvider = StreamProvider.family<ApplicationModel?, String>((ref, applicationId) {
+  return ref.watch(applicationRepositoryProvider).watchById(applicationId);
+});
+
 /// Full student registry, for the staff "student registry" and "assign
 /// cohort" screens.
 final studentRegistryProvider = StreamProvider<List<StudentModel>>((ref) {

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/routing/app_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme.dart';
@@ -21,10 +22,10 @@ enum _InboxTab { newApplications, reviewed }
 /// Inbox of prospective-student applications for staff to review.
 ///
 /// Approve/reject here is a **status change only** — it does not create a
-/// [StudentModel] or assign a cohort. That happens later, deliberately, on
-/// the Assign-to-Cohort screen (reached from Student Registry), since
-/// `AppRoutes.assignCohortPath` requires a `studentId` that doesn't exist
-/// yet at this stage.
+/// [StudentModel] or assign a cohort. That happens on the Assign-to-Cohort
+/// screen instead, reachable either from here (an "Assign to Cohort" button
+/// on approved cards in the Reviewed tab) or from Student Registry (for an
+/// existing student with no current cohort).
 class ApplicationsInboxScreen extends ConsumerStatefulWidget {
   const ApplicationsInboxScreen({super.key});
 
@@ -367,24 +368,38 @@ class _ReviewedApplicationCard extends ConsumerWidget {
     };
 
     return AppCard(
-      child: Row(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(application.applicantName, style: AppTextStyles.bodyMedium.copyWith(fontWeight: FontWeight.w700)),
-                const SizedBox(height: 2),
-                Text(
-                  '${training?.title ?? 'Training'} · ${DateFormat.yMMMd().format(application.submittedAt)}',
-                  style: AppTextStyles.bodySmall,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(application.applicantName, style: AppTextStyles.bodyMedium.copyWith(fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${training?.title ?? 'Training'} · ${DateFormat.yMMMd().format(application.submittedAt)}',
+                      style: AppTextStyles.bodySmall,
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              StatusBadge(status: status, label: label),
+            ],
           ),
-          const SizedBox(width: AppSpacing.sm),
-          StatusBadge(status: status, label: label),
+          if (application.status == ApplicationStatus.approved) ...[
+            const SizedBox(height: AppSpacing.sm),
+            PrimaryButton(
+              label: 'Assign to Cohort',
+              icon: Icons.add_task_outlined,
+              expand: false,
+              onPressed: () => context.push(AppRoutes.assignCohortFromApplicationPath(application.id)),
+            ),
+          ],
         ],
       ),
     );

@@ -79,6 +79,7 @@ class AppRoutes {
   static const applicationsInbox = 'applicationsInbox';
   static const studentRegistry = 'studentRegistry';
   static const assignCohort = 'assignCohort';
+  static const assignCohortFromApplication = 'assignCohortFromApplication';
   static const announcementComposer = 'announcementComposer';
 
   // Admin
@@ -100,6 +101,8 @@ class AppRoutes {
   static String materialsUploadPath(String cohortId) => '/trainer/cohorts/$cohortId/materials';
   static String gradingEvaluationPath(String cohortId) => '/trainer/cohorts/$cohortId/grading';
   static String assignCohortPath(String studentId) => '/staff/students/$studentId/assign-cohort';
+  static String assignCohortFromApplicationPath(String applicationId) =>
+      '/staff/applications/$applicationId/assign-cohort';
 
   /// Home route name for a given role, used by the redirect logic below.
   static String homeRouteFor(UserRole role) {
@@ -335,6 +338,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         name: AppRoutes.assignCohort,
         builder: (context, state) => AssignCohortScreen(
           studentId: state.pathParameters['studentId']!,
+        ),
+      ),
+      GoRoute(
+        path: '/staff/applications/:applicationId/assign-cohort',
+        name: AppRoutes.assignCohortFromApplication,
+        builder: (context, state) => AssignCohortScreen(
+          applicationId: state.pathParameters['applicationId']!,
         ),
       ),
       GoRoute(
