@@ -5,12 +5,13 @@ import '../services/firestore_service.dart';
 /// Data access for [AnnouncementModel]s.
 class AnnouncementRepository {
   AnnouncementRepository({FirestoreService<AnnouncementModel>? service})
-      : _service = service ??
-            FirestoreService<AnnouncementModel>(
-              collectionPath: AppConstants.announcementsCollection,
-              fromFirestore: AnnouncementModel.fromFirestore,
-              toFirestore: (announcement) => announcement.toFirestore(),
-            );
+    : _service =
+          service ??
+          FirestoreService<AnnouncementModel>(
+            collectionPath: AppConstants.announcementsCollection,
+            fromFirestore: AnnouncementModel.fromFirestore,
+            toFirestore: (announcement) => announcement.toFirestore(),
+          );
 
   final FirestoreService<AnnouncementModel> _service;
 
@@ -26,9 +27,20 @@ class AnnouncementRepository {
     );
   }
 
-  Future<void> create(String id, AnnouncementModel announcement) => _service.set(id, announcement);
+  Future<void> create(String id, AnnouncementModel announcement) =>
+      _service.set(id, announcement);
 
-  Future<void> update(String id, Map<String, dynamic> data) => _service.update(id, data);
+  /// Posts a new announcement from the composer, letting Firestore generate
+  /// the document id — an announcement has no natural deterministic id, and
+  /// duplicate submits are prevented by disabling Publish while submitting,
+  /// not by an id scheme. Returns the created doc's id.
+  Future<String> submit(AnnouncementModel announcement) async {
+    final ref = await _service.add(announcement);
+    return ref.id;
+  }
+
+  Future<void> update(String id, Map<String, dynamic> data) =>
+      _service.update(id, data);
 
   Future<void> delete(String id) => _service.delete(id);
 }
