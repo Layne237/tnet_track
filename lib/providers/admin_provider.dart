@@ -1,8 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/models/grade_model.dart';
 import '../data/models/student_model.dart';
 import '../data/models/trainer_model.dart';
+import '../features/admin/analytics_calculator.dart';
 import 'staff_provider.dart';
+import 'student_provider.dart';
 import 'trainer_provider.dart';
 
 /// All trainers, for admin's trainer/staff management screen.
@@ -15,6 +18,111 @@ final allTrainersProvider = StreamProvider<List<TrainerModel>>((ref) {
 // alongside cohortRepositoryProvider which it wraps — don't redeclare it
 // here; it was duplicated by mistake once already (fixed 2026-10-05, see
 // staff_home_screen.dart's import of the trainer_provider.dart version).
+
+/// Every evaluation institution-wide, for admin analytics — declared here
+/// (not trainer_provider.dart) since no trainer-side screen needs the full
+/// unfiltered collection, only this one and Screen 29's filtered views.
+final allGradesProvider = StreamProvider<List<GradeModel>>((ref) {
+  return ref.watch(gradeRepositoryProvider).watchAll();
+});
+
+/// Combines two [AsyncValue]s into one, propagating loading/error instead
+/// of defaulting either side to an empty list — so a computed stat is
+/// loading/erroring exactly when one of its real data sources is, keeping
+/// each KPI/chart's state independent of its siblings (same principle as
+/// Cohort Roster's/Staff Home's independent tiles).
+AsyncValue<C> _combine2<A, B, C>(
+  AsyncValue<A> a,
+  AsyncValue<B> b,
+  C Function(A, B) combiner,
+) {
+  if (a.hasError) {
+    return AsyncValue.error(a.error!, a.stackTrace ?? StackTrace.current);
+  }
+  if (b.hasError) {
+    return AsyncValue.error(b.error!, b.stackTrace ?? StackTrace.current);
+  }
+  if (a is AsyncData<A> && b is AsyncData<B>) {
+    return AsyncValue.data(combiner(a.value, b.value));
+  }
+  return const AsyncValue.loading();
+}
+
+AsyncValue<D> _combine3<A, B, C, D>(
+  AsyncValue<A> a,
+  AsyncValue<B> b,
+  AsyncValue<C> c,
+  D Function(A, B, C) combiner,
+) {
+  if (a.hasError) {
+    return AsyncValue.error(a.error!, a.stackTrace ?? StackTrace.current);
+  }
+  if (b.hasError) {
+    return AsyncValue.error(b.error!, b.stackTrace ?? StackTrace.current);
+  }
+  if (c.hasError) {
+    return AsyncValue.error(c.error!, c.stackTrace ?? StackTrace.current);
+  }
+  if (a is AsyncData<A> && b is AsyncData<B> && c is AsyncData<C>) {
+    return AsyncValue.data(combiner(a.value, b.value, c.value));
+  }
+  return const AsyncValue.loading();
+}
+
+/// Total students all-time, for Analytics Home's first KPI card.
+final totalStudentsAllTimeProvider = Provider<AsyncValue<int>>((ref) {
+  return ref.watch(studentRegistryProvider).whenData(totalStudentsAllTime);
+});
+
+/// Active cohorts institution-wide, for Analytics Home's second KPI card.
+final activeCohortsCountProvider = Provider<AsyncValue<int>>((ref) {
+  return ref.watch(allCohortsProvider).whenData(activeCohortsCount);
+});
+
+/// Overall completion rate (see [overallCompletionTally]'s doc comment for
+/// exactly how it's computed), for Analytics Home's third KPI card.
+final overallCompletionTallyProvider = Provider<AsyncValue<CompletionTally>>((
+  ref,
+) {
+  final cohorts = ref.watch(allCohortsProvider);
+  final grades = ref.watch(allGradesProvider);
+  final students = ref.watch(studentRegistryProvider);
+  return _combine3(
+    cohorts,
+    grades,
+    students,
+    (c, g, s) => overallCompletionTally(cohorts: c, grades: g, students: s),
+  );
+});
+
+/// Completion rate by calendar year, for Analytics Home's success-rate
+/// chart (and reusable as-is by Screen 29's year filter).
+final completionTallyByYearProvider =
+    Provider<AsyncValue<Map<int, CompletionTally>>>((ref) {
+      final cohorts = ref.watch(allCohortsProvider);
+      final grades = ref.watch(allGradesProvider);
+      final students = ref.watch(studentRegistryProvider);
+      return _combine3(
+        cohorts,
+        grades,
+        students,
+        (c, g, s) => completionTallyByYear(cohorts: c, grades: g, students: s),
+      );
+    });
+
+/// All-time enrollment share per training, for Analytics Home's
+/// popular-themes donut (and reusable as-is by Screen 29's theme filter).
+final popularThemesProvider = Provider<AsyncValue<List<ThemeEnrollment>>>((
+  ref,
+) {
+  final students = ref.watch(studentRegistryProvider);
+  final trainings = ref.watch(allTrainingsForStaffProvider);
+  return _combine2(
+    students,
+    trainings,
+    (s, t) => popularThemes(students: s, trainings: t),
+  );
+});
 
 /// Institution-wide enrollment summary, computed client-side from the
 /// student registry. Backs the analytics-home KPI tiles (completion rate,
@@ -39,7 +147,8 @@ class EnrollmentSummary {
 }
 
 final enrollmentSummaryProvider = Provider<EnrollmentSummary>((ref) {
-  final students = ref.watch(studentRegistryProvider).value ?? const <StudentModel>[];
+  final students =
+      ref.watch(studentRegistryProvider).value ?? const <StudentModel>[];
 
   var active = 0, completed = 0, droppedOut = 0, alumni = 0;
   for (final student in students) {

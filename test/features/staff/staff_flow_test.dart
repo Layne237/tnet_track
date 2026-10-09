@@ -567,8 +567,34 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        // The registry now also carries Screen 26's demo history (32 extra
+        // alphabetically-sorted students), so these 3 names can land well
+        // below the fold in the test's fixed viewport — scroll to each one
+        // rather than assuming it's already built/visible. `find.byType(
+        // Scrollable)` alone is ambiguous here (the search TextField has
+        // its own internal Scrollable too), so target the results list
+        // specifically.
+        final resultsList = find.descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        );
+        await tester.scrollUntilVisible(
+          find.text('Aïcha Mballa'),
+          200,
+          scrollable: resultsList,
+        );
         expect(find.text('Aïcha Mballa'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('Hervé Nkoulou'),
+          200,
+          scrollable: resultsList,
+        );
         expect(find.text('Hervé Nkoulou'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('Sandrine Eyenga'),
+          200,
+          scrollable: resultsList,
+        );
         expect(find.text('Sandrine Eyenga'), findsOneWidget);
       },
     );
