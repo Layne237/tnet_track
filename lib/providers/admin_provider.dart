@@ -3,7 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/models/grade_model.dart';
 import '../data/models/student_model.dart';
 import '../data/models/trainer_model.dart';
+import '../data/models/user_account_model.dart';
+import '../data/repositories/user_account_repository.dart';
+import '../features/admin/account_provisioning_service.dart';
 import '../features/admin/analytics_calculator.dart';
+import '../shared/models/user_role.dart';
 import 'staff_provider.dart';
 import 'student_provider.dart';
 import 'trainer_provider.dart';
@@ -11,6 +15,21 @@ import 'trainer_provider.dart';
 /// All trainers, for admin's trainer/staff management screen.
 final allTrainersProvider = StreamProvider<List<TrainerModel>>((ref) {
   return ref.watch(trainerRepositoryProvider).watchAll();
+});
+
+final userAccountRepositoryProvider = Provider<UserAccountRepository>((ref) => UserAccountRepository());
+
+/// The one seam for creating a trainer/staff account without disturbing
+/// the signed-in admin's own session — see this class's own doc comment
+/// in account_provisioning_service.dart for why that seam has to exist.
+final accountProvisioningServiceProvider = Provider<AccountProvisioningService>(
+  (ref) => MockAccountProvisioningService(),
+);
+
+/// Trainer and staff accounts, for the admin's Trainer & Staff Management
+/// screen (Screen 27).
+final trainerStaffAccountsProvider = StreamProvider<List<UserAccountModel>>((ref) {
+  return ref.watch(userAccountRepositoryProvider).watchByRoles(const [UserRole.trainer, UserRole.staff]);
 });
 
 // allCohortsProvider (used by admin's training-programs management and

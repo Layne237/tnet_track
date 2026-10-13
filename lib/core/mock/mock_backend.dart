@@ -246,6 +246,19 @@ class MockBackend {
           ),
         });
 
+    // Marie Ngo never got a users/{uid} doc in the original seed (only
+    // Jean-Paul, the demo trainer login, did) — found while building
+    // Screen 27 (Trainer & Staff Management), which lists every trainer by
+    // reading `users`, not `trainers`. No registered auth credentials for
+    // her, so she shows up in that list but can't actually sign in — same
+    // treatment as the 3 historical-only trainers seeded further below.
+    await firestore.collection(AppConstants.usersCollection).doc(trainerDataId).set({
+      'email': 'marie.ngo@thenet.cm',
+      'fullName': 'Marie Ngo',
+      'phone': '+237 690 22 33 44',
+      'role': 'trainer',
+    });
+
     await firestore
         .collection(AppConstants.cohortsCollection)
         .doc(cohortFl7Id)
@@ -691,6 +704,18 @@ class MockBackend {
               now.subtract(const Duration(days: 900)),
             ),
           });
+
+      // Historical-only — found at Screen 27 that the Trainer & Staff list
+      // reads `users`, not `trainers`, so these need a doc here too to
+      // show up at all. No registered auth credentials, deliberately:
+      // they're demo history, not accounts anyone should be able to sign
+      // in as.
+      await firestore.collection(AppConstants.usersCollection).doc(trainer.id).set({
+        'email': '${trainer.id}@thenet.cm',
+        'fullName': trainer.name,
+        'phone': '+237 6${90000000 + t}',
+        'role': 'trainer',
+      });
     }
 
     // One completed cohort per row below; `passed`/`failed` set each

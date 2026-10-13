@@ -7,6 +7,17 @@ import '../../core/mock/mock_backend.dart';
 import '../../data/services/firebase_auth_service.dart';
 import '../../shared/models/user_role.dart';
 
+/// Thrown by [AuthService.signIn] when the credentials are correct but the
+/// account has been deactivated by an admin (Trainer & Staff Management,
+/// Screen 27) — kept distinct from a plain wrong-password failure so
+/// [LoginScreen] can show a specific message instead of the generic one.
+class AccountDeactivatedException implements Exception {
+  const AccountDeactivatedException();
+
+  @override
+  String toString() => 'This account has been deactivated.';
+}
+
 /// App-level auth orchestration: wraps [FirebaseAuthService] and resolves
 /// the authenticated user's [UserRole] from the `users` collection so
 /// [AppRouter] can redirect to the correct role home screen after login.
@@ -75,7 +86,24 @@ class AuthService {
       email: email,
       password: password,
     );
-    return credential.user;
+    final user = credential.user;
+    // Credentials were accepted before isActive is even checked — if the
+    // account turns out to be deactivated, sign straight back out rather
+    // than leaving a deactivated user authenticated.
+    if (user != null && !(await isAccountActive(user.uid))) {
+      await _firebaseAuthService.signOut();
+      throw const AccountDeactivatedException();
+    }
+    return user;
+  }
+
+  /// Whether the `users/{uid}` doc has `isActive` set to anything other
+  /// than `false`. A missing field means the doc predates this feature and
+  /// is treated as active, so existing seeded accounts keep working
+  /// without a migration.
+  Future<bool> isAccountActive(String uid) async {
+    final doc = await _firestore.collection(AppConstants.usersCollection).doc(uid).get();
+    return (doc.data()?['isActive'] as bool?) ?? true;
   }
 
   Future<User?> signUp({

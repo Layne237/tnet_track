@@ -9,6 +9,7 @@ import '../../../core/utils/validators.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../shared/widgets/app_logo.dart';
 import '../../../shared/widgets/primary_button.dart';
+import '../auth_service.dart' show AccountDeactivatedException;
 
 /// Email/phone + password sign-in for Staff, Trainer, Student, and Admin
 /// roles. On success, routes to /role-redirect, which sends the signed-in
@@ -28,6 +29,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _obscurePassword = true;
   bool _isLoading = false;
   String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    // A one-shot message the router's redirect may have set just before
+    // force-signing-out an already-deactivated session (see
+    // authErrorMessageProvider's doc comment) — show it once, then clear
+    // it so it doesn't resurface on an unrelated later visit here.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final deactivatedMessage = ref.read(authErrorMessageProvider);
+      if (deactivatedMessage != null && mounted) {
+        setState(() => _errorMessage = deactivatedMessage);
+        ref.read(authErrorMessageProvider.notifier).state = null;
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -53,6 +70,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
       if (!mounted) return;
       context.go('/role-redirect');
+    } on AccountDeactivatedException {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = 'This account has been deactivated. Contact the administrator.';
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() {

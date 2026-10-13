@@ -39,6 +39,15 @@ final trainerByIdProvider = StreamProvider.family<TrainerModel?, String>((ref, t
   return ref.watch(trainerRepositoryProvider).watchById(trainerId);
 });
 
+/// Cohorts assigned to an arbitrary trainer by id — unlike [myCohortsProvider],
+/// which is scoped to whoever is signed in. Used by the admin's Trainer &
+/// Staff Management screen to show (and guard deactivation against) a
+/// trainer's active/upcoming cohort count from a list row, not a login
+/// session.
+final cohortsByTrainerIdProvider = StreamProvider.family<List<CohortModel>, String>((ref, trainerId) {
+  return ref.watch(cohortRepositoryProvider).watchByTrainer(trainerId);
+});
+
 /// A single cohort by id, for screens that navigate here with just a
 /// cohort id from the route (roster, attendance marking, grading).
 final cohortByIdProvider = StreamProvider.family<CohortModel?, String>((ref, cohortId) {

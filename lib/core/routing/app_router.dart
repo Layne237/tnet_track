@@ -171,12 +171,29 @@ final routerProvider = Provider<GoRouter>((ref) {
       final isAuthOnly = _authOnlyPaths.contains(path);
 
       if (!isLoggedIn) {
-        return isProtected ? '/login' : null;
+        if (isProtected) return '/login';
+        // /role-redirect only makes sense with a session — its whole job is
+        // to send a signed-in user to their role home. Force-signing-out a
+        // deactivated account (below) can strand a now-signed-out user here,
+        // so send them to /login rather than leaving them on the spinner.
+        if (path == '/role-redirect') return '/login';
+        return null;
       }
 
       // Signed in: resolve role once to drive post-login and cross-role
       // redirects.
       final role = await authService.getUserRole(user.uid);
+
+      // An admin can deactivate an account (Trainer & Staff Management,
+      // Screen 27) while that person is still signed in elsewhere —
+      // AuthService.signIn only catches a *new* sign-in attempt, so an
+      // already-live session needs this check on every redirect instead.
+      if (role != null && !(await authService.isAccountActive(user.uid))) {
+        await authService.signOut();
+        ref.read(authErrorMessageProvider.notifier).state =
+            'This account has been deactivated. Contact the administrator.';
+        return '/login';
+      }
 
       if (isAuthOnly) {
         if (role == null) return null; // still provisioning; stay put
