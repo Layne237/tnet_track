@@ -7,6 +7,7 @@ import '../data/models/user_account_model.dart';
 import '../data/repositories/user_account_repository.dart';
 import '../features/admin/account_provisioning_service.dart';
 import '../features/admin/analytics_calculator.dart';
+import '../features/admin/program_summary.dart';
 import '../shared/models/user_role.dart';
 import 'staff_provider.dart';
 import 'student_provider.dart';
@@ -88,6 +89,32 @@ AsyncValue<D> _combine3<A, B, C, D>(
   return const AsyncValue.loading();
 }
 
+AsyncValue<E> _combine5<A, B, C, D, F, E>(
+  AsyncValue<A> a,
+  AsyncValue<B> b,
+  AsyncValue<C> c,
+  AsyncValue<D> d,
+  AsyncValue<F> f,
+  E Function(A, B, C, D, F) combiner,
+) {
+  for (final source in [a, b, c, d, f]) {
+    if (source.hasError) {
+      return AsyncValue.error(
+        source.error!,
+        source.stackTrace ?? StackTrace.current,
+      );
+    }
+  }
+  if (a is AsyncData<A> &&
+      b is AsyncData<B> &&
+      c is AsyncData<C> &&
+      d is AsyncData<D> &&
+      f is AsyncData<F>) {
+    return AsyncValue.data(combiner(a.value, b.value, c.value, d.value, f.value));
+  }
+  return const AsyncValue.loading();
+}
+
 /// Total students all-time, for Analytics Home's first KPI card.
 final totalStudentsAllTimeProvider = Provider<AsyncValue<int>>((ref) {
   return ref.watch(studentRegistryProvider).whenData(totalStudentsAllTime);
@@ -140,6 +167,34 @@ final popularThemesProvider = Provider<AsyncValue<List<ThemeEnrollment>>>((
     students,
     trainings,
     (s, t) => popularThemes(students: s, trainings: t),
+  );
+});
+
+/// One row per training program, with its institution-wide enrollment,
+/// completion, and lead trainer — for the admin's Program Management screen
+/// (Screen 28). Combines trainings, cohorts, trainers, grades, and the
+/// student registry; loading/error propagates if any one of them is.
+final programSummariesProvider = Provider<AsyncValue<List<ProgramSummary>>>((
+  ref,
+) {
+  final trainings = ref.watch(allTrainingsForStaffProvider);
+  final cohorts = ref.watch(allCohortsProvider);
+  final trainers = ref.watch(allTrainersProvider);
+  final grades = ref.watch(allGradesProvider);
+  final students = ref.watch(studentRegistryProvider);
+  return _combine5(
+    trainings,
+    cohorts,
+    trainers,
+    grades,
+    students,
+    (tr, co, tn, gr, st) => buildProgramSummaries(
+      trainings: tr,
+      cohorts: co,
+      trainers: tn,
+      grades: gr,
+      students: st,
+    ),
   );
 });
 
