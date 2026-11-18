@@ -16,6 +16,7 @@ class UserAccountModel {
     required this.role,
     this.isActive = true,
     this.createdAt,
+    this.notificationPrefs = const {},
   });
 
   final String uid;
@@ -31,6 +32,14 @@ class UserAccountModel {
 
   final DateTime? createdAt;
 
+  /// Settings → Notifications: category (a `NotificationType` name such as
+  /// `announcement`) → on/off. A missing category means **on**. The derived
+  /// feed (Screen 31) skips categories switched off; real push delivery, if
+  /// added later, must honour the same map.
+  final Map<String, bool> notificationPrefs;
+
+  bool isNotificationCategoryOn(String category) => notificationPrefs[category] ?? true;
+
   factory UserAccountModel.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data()!;
     return UserAccountModel(
@@ -41,6 +50,10 @@ class UserAccountModel {
       role: UserRole.fromString(data['role'] as String? ?? ''),
       isActive: data['isActive'] as bool? ?? true,
       createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
+      notificationPrefs: {
+        for (final e in (data['notificationPrefs'] as Map? ?? const {}).entries)
+          if (e.value is bool) '${e.key}': e.value as bool,
+      },
     );
   }
 
@@ -52,6 +65,7 @@ class UserAccountModel {
       'role': role.name,
       'isActive': isActive,
       'createdAt': createdAt == null ? null : Timestamp.fromDate(createdAt!),
+      'notificationPrefs': notificationPrefs,
     };
   }
 
@@ -64,6 +78,7 @@ class UserAccountModel {
       phone: phone ?? this.phone,
       isActive: isActive ?? this.isActive,
       createdAt: createdAt,
+      notificationPrefs: notificationPrefs,
     );
   }
 }

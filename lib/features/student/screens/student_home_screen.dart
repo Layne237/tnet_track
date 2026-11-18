@@ -64,8 +64,11 @@ class StudentHomeScreen extends ConsumerWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const NotificationBell(),
+                      // Avatar → Settings (Screen 32), as on every dashboard;
+                      // the profile is one tap away via the "Profile" tile.
                       GestureDetector(
-                        onTap: () => context.push('/student/profile'),
+                        key: const ValueKey('dashboard-avatar'),
+                        onTap: () => context.push('/settings'),
                         child: CircleAvatar(
                           radius: 22,
                           backgroundColor: AppColors.primarySoft,
@@ -109,9 +112,9 @@ class StudentHomeScreen extends ConsumerWidget {
                     onTap: () => context.push('/student/announcements'),
                   ),
                   _QuickAccessTile(
-                    icon: Icons.settings_outlined,
-                    label: 'Settings',
-                    onTap: () => context.push('/settings'),
+                    icon: Icons.person_outline,
+                    label: 'Profile',
+                    onTap: () => context.push('/student/profile'),
                   ),
                 ],
               ),

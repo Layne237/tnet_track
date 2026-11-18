@@ -5,11 +5,11 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/utils/validators.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../shared/widgets/app_logo.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../auth_service.dart' show AccountDeactivatedException;
+import '../../../l10n/l10n.dart';
 
 /// Email/phone + password sign-in for Staff, Trainer, Student, and Admin
 /// roles. On success, routes to /role-redirect, which sends the signed-in
@@ -73,12 +73,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     } on AccountDeactivatedException {
       if (!mounted) return;
       setState(() {
-        _errorMessage = 'This account has been deactivated. Contact the administrator.';
+        _errorMessage = context.l10n.loginDeactivated;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = 'Invalid email/phone or password. Please try again.';
+        _errorMessage = context.l10n.loginInvalid;
       });
     } finally {
       if (mounted) {
@@ -91,6 +91,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
@@ -113,32 +114,36 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   child: const AppLogo(size: 42, color: AppColors.textOnPrimary),
                 ),
                 const SizedBox(height: AppSpacing.lg),
-                Text('Welcome back', style: AppTextStyles.headlineLarge),
+                Text(l10n.loginWelcome, style: AppTextStyles.headlineLarge),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  'Log in to continue to TNET TRACK',
+                  l10n.loginSubtitle,
                   style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textSecondary),
                 ),
                 const SizedBox(height: 40),
 
                 // Email/phone input.
-                Text('Email or phone', style: AppTextStyles.label),
+                Text(l10n.loginEmailLabel, style: AppTextStyles.label),
                 const SizedBox(height: 8),
                 TextFormField(
                   controller: _emailController,
                   keyboardType: TextInputType.emailAddress,
-                  validator: (value) => Validators.required(value, fieldName: 'Email or phone'),
+                  validator: (value) => (value == null || value.trim().isEmpty) ? l10n.loginEmailRequired : null,
                   decoration: _inputDecoration(hint: 'you@example.com', icon: Icons.mail_outline),
                 ),
                 const SizedBox(height: 20),
 
                 // Password input.
-                Text('Password', style: AppTextStyles.label),
+                Text(l10n.loginPasswordLabel, style: AppTextStyles.label),
                 const SizedBox(height: 8),
                 TextFormField(
                   controller: _passwordController,
                   obscureText: _obscurePassword,
-                  validator: Validators.password,
+                  validator: (value) {
+                    if (value == null || value.isEmpty) return l10n.loginPasswordRequired;
+                    if (value.length < 8) return l10n.loginPasswordTooShort;
+                    return null;
+                  },
                   decoration: _inputDecoration(hint: '••••••••', icon: Icons.lock_outline).copyWith(
                     suffixIcon: IconButton(
                       icon: Icon(
@@ -163,21 +168,24 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
                 const SizedBox(height: 24),
                 PrimaryButton(
-                  label: 'Log in',
+                  label: l10n.loginButton,
                   isLoading: _isLoading,
                   onPressed: _handleLogin,
                 ),
                 const SizedBox(height: 24),
 
                 Center(
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  // Wrap, not Row: the French copy is long enough to
+                  // overflow a ~360px phone on one line.
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Text("Don't have an account?", style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textSecondary)),
+                      Text(l10n.loginNoAccount, style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textSecondary)),
                       GestureDetector(
                         onTap: () => context.push('/signup'),
                         child: Text(
-                          ' Create account',
+                          ' ${l10n.loginCreateAccount}',
                           style: AppTextStyles.label.copyWith(color: AppColors.primary),
                         ),
                       ),

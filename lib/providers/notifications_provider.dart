@@ -5,7 +5,7 @@ import '../core/constants/app_constants.dart';
 import '../data/models/training_model.dart';
 import '../features/shared_screens/notifications_builder.dart';
 import '../shared/models/user_role.dart';
-import 'admin_provider.dart' show allGradesProvider, trainerStaffAccountsProvider;
+import 'admin_provider.dart' show allGradesProvider, currentUserAccountProvider, trainerStaffAccountsProvider;
 import 'auth_provider.dart';
 import 'staff_provider.dart' show applicationsInboxProvider, recentAnnouncementsProvider;
 import 'student_provider.dart';
@@ -33,6 +33,13 @@ class NotificationFeed {
   final int totalSources;
 
   bool get allFailed => totalSources > 0 && failedSources.length == totalSources;
+
+  NotificationFeed withItems(List<NotificationItem> newItems) => NotificationFeed(
+        items: newItems,
+        isLoading: isLoading,
+        failedSources: failedSources,
+        totalSources: totalSources,
+      );
 }
 
 /// Collects named sources, tolerating any one of them failing or loading.
@@ -65,10 +72,10 @@ class _Sources {
       );
 }
 
-/// Every notification for the signed-in user's role, newest first. Reuses
-/// the existing per-role providers and hands plain lists to the pure builders
-/// in `notifications_builder.dart`.
-final notificationFeedProvider = Provider<NotificationFeed>((ref) {
+/// Every notification for the signed-in user's role, newest first, before
+/// Settings preferences are applied. Reuses the existing per-role providers
+/// and hands plain lists to the pure builders in `notifications_builder.dart`.
+final unfilteredNotificationFeedProvider = Provider<NotificationFeed>((ref) {
   final user = ref.watch(authStateChangesProvider).valueOrNull;
   final roleAsync = ref.watch(currentUserRoleProvider);
   if (user == null) return NotificationFeed.empty;
@@ -125,6 +132,21 @@ final notificationFeedProvider = Provider<NotificationFeed>((ref) {
     case UserRole.prospectiveStudent:
       return NotificationFeed.empty;
   }
+});
+
+/// The feed the screen and the bell show: [unfilteredNotificationFeedProvider]
+/// minus every category switched off in Settings
+/// (`UserAccountModel.notificationPrefs`, missing = on). If the account doc
+/// can't be read, nothing is hidden. Real push delivery would honour the same
+/// map.
+final notificationFeedProvider = Provider<NotificationFeed>((ref) {
+  final feed = ref.watch(unfilteredNotificationFeedProvider);
+  final account = ref.watch(currentUserAccountProvider).valueOrNull;
+  if (account == null || account.notificationPrefs.isEmpty) return feed;
+  return feed.withItems([
+    for (final item in feed.items)
+      if (account.isNotificationCategoryOn(item.type.name)) item,
+  ]);
 });
 
 // ---------------------------------------------------------------------------

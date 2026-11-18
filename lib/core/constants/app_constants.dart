@@ -39,6 +39,13 @@ class AppConstants {
   static const String notificationReadIdsPrefKey = 'notifications_read_ids';
   static const String notificationLastSeenPrefKey = 'notifications_last_seen';
 
+  /// UI language chosen in Settings ('en' / 'fr'); absent = follow device.
+  static const String localePrefKey = 'app_locale';
+
+  /// Shown in Settings → About. Keep in step with `version:` in pubspec.yaml
+  /// (package_info_plus isn't a dependency).
+  static const String appVersion = '1.0.0';
+
   // Misc.
   static const Duration defaultAnimationDuration = Duration(milliseconds: 250);
   static const int paginationPageSize = 20;

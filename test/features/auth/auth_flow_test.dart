@@ -168,15 +168,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Quick access'), findsOneWidget); // Student Home
 
-      // Quick-access tile -> /settings. Scroll it into view first — the
-      // default test viewport is shorter than Student Home's content.
-      await tester.ensureVisible(find.text('Settings'));
+      // Dashboard avatar -> /settings (Screen 32), then Log out + confirm.
+      await tester.tap(find.byKey(const ValueKey('dashboard-avatar')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Settings'));
+      // The Settings list builds lazily — scroll until the button exists.
+      final logout = find.byKey(const ValueKey('logout-button'));
+      await tester.scrollUntilVisible(logout, 300, scrollable: find.byType(Scrollable).last);
       await tester.pumpAndSettle();
-      expect(find.text('Sign Out'), findsOneWidget);
-
-      await tester.tap(find.text('Sign Out'));
+      await tester.tap(logout);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Log out'));
       await tester.pumpAndSettle();
 
       expect(find.text('Welcome back'), findsOneWidget); // back on /login

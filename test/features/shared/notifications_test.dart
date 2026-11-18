@@ -346,7 +346,7 @@ void main() {
       await _settle(tester);
       expect(_unreadDots(), findsNWidgets(4));
 
-      await tester.tap(find.text('Mark all as read'));
+      await tester.tap(find.byTooltip('Mark all as read'));
       await _settle(tester);
       expect(_unreadDots(), findsNothing);
 

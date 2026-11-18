@@ -10,6 +10,7 @@ import '../features/admin/alumni_wall.dart';
 import '../features/admin/analytics_calculator.dart';
 import '../features/admin/program_summary.dart';
 import '../shared/models/user_role.dart';
+import 'auth_provider.dart';
 import 'staff_provider.dart';
 import 'student_provider.dart';
 import 'trainer_provider.dart';
@@ -20,6 +21,15 @@ final allTrainersProvider = StreamProvider<List<TrainerModel>>((ref) {
 });
 
 final userAccountRepositoryProvider = Provider<UserAccountRepository>((ref) => UserAccountRepository());
+
+/// The signed-in user's own `users/{uid}` doc, live — for Settings (account
+/// info, notification preferences) and the Notifications feed's category
+/// filter. Every role has this doc; it's the one shared account record.
+final currentUserAccountProvider = StreamProvider<UserAccountModel?>((ref) {
+  final user = ref.watch(authStateChangesProvider).value;
+  if (user == null) return Stream.value(null);
+  return ref.watch(userAccountRepositoryProvider).watchById(user.uid);
+});
 
 /// The one seam for creating a trainer/staff account without disturbing
 /// the signed-in admin's own session — see this class's own doc comment

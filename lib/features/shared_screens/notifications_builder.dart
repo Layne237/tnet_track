@@ -6,6 +6,7 @@ import '../../data/models/certificate_model.dart';
 import '../../data/models/cohort_model.dart';
 import '../../data/models/grade_model.dart';
 import '../../data/models/user_account_model.dart';
+import '../../shared/models/user_role.dart';
 
 /// Notifications are **derived, not stored**: there is no notification model,
 /// push delivery or Cloud Function. Each builder below is a pure function that
@@ -15,6 +16,51 @@ import '../../data/models/user_account_model.dart';
 
 enum NotificationType { announcement, application, attendance, certificate, grading, account }
 
+/// The categories a role's feed can contain — exactly the toggles Settings
+/// shows for that role. Keys in `UserAccountModel.notificationPrefs` are
+/// these enum names.
+List<NotificationType> notificationCategoriesFor(UserRole role) => switch (role) {
+      UserRole.student || UserRole.alumni => const [
+          NotificationType.announcement,
+          NotificationType.certificate,
+          NotificationType.application,
+        ],
+      UserRole.trainer => const [
+          NotificationType.announcement,
+          NotificationType.attendance,
+          NotificationType.grading,
+        ],
+      UserRole.staff => const [NotificationType.application, NotificationType.announcement],
+      UserRole.superAdmin => const [
+          NotificationType.application,
+          NotificationType.account,
+          NotificationType.announcement,
+        ],
+      UserRole.prospectiveStudent => const [],
+    };
+
+/// Which translatable message a generated item carries, with its values.
+/// Announcements are user-written content and have none (shown as typed).
+/// [NotificationItem.title]/[NotificationItem.body] hold the English text.
+enum NotificationTextKey {
+  certificate,
+  appApproved,
+  appRejected,
+  appReview,
+  attendanceToday,
+  attendanceMissed,
+  grading,
+  newApplication,
+  newAccount,
+}
+
+class NotificationText {
+  const NotificationText(this.key, [this.args = const {}]);
+
+  final NotificationTextKey key;
+  final Map<String, Object?> args;
+}
+
 class NotificationItem {
   const NotificationItem({
     required this.id,
@@ -23,6 +69,7 @@ class NotificationItem {
     required this.body,
     required this.timestamp,
     this.route,
+    this.text,
   });
 
   /// Stable across rebuilds (derived from the source record), so read state
@@ -36,6 +83,9 @@ class NotificationItem {
   /// Location to open when tapped, or null when the role has no screen for
   /// it (the row then shows the full text instead).
   final String? route;
+
+  /// For generated items, what to translate (see [NotificationText]).
+  final NotificationText? text;
 
   @override
   String toString() => 'NotificationItem($id, $title, $timestamp)';
@@ -90,6 +140,7 @@ List<NotificationItem> buildStudentNotifications({
           body: 'Your ${_trainingLabel(trainingTitles, c.trainingId)} certificate is available to view and share.',
           timestamp: c.dateIssued!,
           route: AppRoutes.myCertificatePath,
+          text: NotificationText(NotificationTextKey.certificate, {'training': trainingTitles[c.trainingId]}),
         ),
   ];
 
@@ -98,6 +149,11 @@ List<NotificationItem> buildStudentNotifications({
     for (final app in applications) {
       if (app.email.trim().toLowerCase() != email) continue;
       if (app.status == ApplicationStatus.submitted || app.reviewedAt == null) continue;
+      final key = switch (app.status) {
+        ApplicationStatus.approved => NotificationTextKey.appApproved,
+        ApplicationStatus.rejected => NotificationTextKey.appRejected,
+        _ => NotificationTextKey.appReview,
+      };
       final (title, body) = switch (app.status) {
         ApplicationStatus.approved => (
             'Application approved',
@@ -117,6 +173,7 @@ List<NotificationItem> buildStudentNotifications({
         body: body,
         timestamp: app.reviewedAt!,
         route: AppRoutes.studentHomePath,
+        text: NotificationText(key, {'ref': app.referenceCode}),
       ));
     }
   }
@@ -203,6 +260,10 @@ List<NotificationItem> buildTrainerNotifications({
             : 'No attendance was recorded for the session on ${_weekdayName(d.weekday)}.',
         timestamp: d,
         route: AppRoutes.attendanceMarkingPath(cohort.id),
+        text: NotificationText(
+          isToday ? NotificationTextKey.attendanceToday : NotificationTextKey.attendanceMissed,
+          {'cohort': cohort.name, 'date': d},
+        ),
       ));
     }
   }
@@ -221,6 +282,7 @@ List<NotificationItem> buildTrainerNotifications({
       body: '$pending student${pending == 1 ? '' : 's'} still to evaluate.',
       timestamp: cohort.endDate,
       route: AppRoutes.gradingEvaluationPath(cohort.id),
+      text: NotificationText(NotificationTextKey.grading, {'cohort': cohort.name, 'count': pending}),
     ));
   }
   return _newestFirst(items);
@@ -248,6 +310,11 @@ List<NotificationItem> _newApplicationItems(
           body: '${_trainingLabel(trainingTitles, app.trainingId)} · ${app.referenceCode}',
           timestamp: app.submittedAt,
           route: route,
+          text: NotificationText(NotificationTextKey.newApplication, {
+            'name': app.applicantName,
+            'training': trainingTitles[app.trainingId],
+            'ref': app.referenceCode,
+          }),
         ),
   ];
 }
@@ -289,6 +356,11 @@ List<NotificationItem> buildAdminNotifications({
           body: '${acc.fullName} (${acc.email}) was added.',
           timestamp: acc.createdAt!,
           route: AppRoutes.trainerStaffManagementPath,
+          text: NotificationText(NotificationTextKey.newAccount, {
+            'role': acc.role,
+            'name': acc.fullName,
+            'email': acc.email,
+          }),
         ),
     for (final a in announcements) _announcementItem(a),
   ]);

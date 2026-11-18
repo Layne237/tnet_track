@@ -947,7 +947,7 @@ class MockBackend {
     // --- End demo history.
 
     // A handful of pending applications across both tracks, for the staff
-    // applications inbox (not built yet) to have something to review once
+    // applications inbox to have something to review once
     // it is. Not tied to demoStaffUid — applications are reviewed by
     // whichever staff member picks them up, not pre-assigned.
     const applications = [
