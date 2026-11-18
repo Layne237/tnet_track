@@ -13,6 +13,7 @@ import '../../../shared/widgets/app_logo.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../analytics_calculator.dart';
 import '../widgets/success_rate_charts.dart';
+import '../../shared_screens/widgets/notification_bell.dart';
 
 /// Admin/institution dashboard: enrollment, completion, and dropout KPIs
 /// at a glance, year-over-year success rate, popular-themes breakdown, and
@@ -48,6 +49,7 @@ class AnalyticsHomeScreen extends ConsumerWidget {
           child: AppLogo(size: 24, color: AppColors.primary),
         ),
         actions: [
+          const NotificationBell(),
           IconButton(
             icon: const Icon(
               Icons.settings_outlined,

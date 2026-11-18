@@ -61,6 +61,14 @@ final allCohortsProvider = StreamProvider<List<CohortModel>>((ref) {
   return ref.watch(cohortRepositoryProvider).watchAll();
 });
 
+/// Attendance across all of the signed-in trainer's cohorts, for the
+/// Notifications feed's attendance reminders.
+final myCohortsAttendanceProvider = StreamProvider<List<AttendanceModel>>((ref) {
+  final cohorts = ref.watch(myCohortsProvider).valueOrNull;
+  if (cohorts == null) return const Stream.empty();
+  return ref.watch(attendanceRepositoryProvider).watchByCohorts([for (final c in cohorts) c.id]);
+});
+
 /// All attendance records for a cohort, for the roster screen's
 /// per-student attendance summary (grouped client-side by studentId).
 final cohortAttendanceProvider = StreamProvider.family<List<AttendanceModel>, String>((ref, cohortId) {

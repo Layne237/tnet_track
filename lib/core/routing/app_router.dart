@@ -93,6 +93,15 @@ class AppRoutes {
   static const notifications = 'notifications';
   static const settings = 'settings';
 
+  // Fixed paths that are also navigated to from data (e.g. a notification's
+  // `route`), declared once and used by the GoRoutes below.
+  static const studentHomePath = '/student/home';
+  static const studentAnnouncementsPath = '/student/announcements';
+  static const myCertificatePath = '/student/certificate';
+  static const applicationsInboxPath = '/staff/applications';
+  static const trainerStaffManagementPath = '/admin/trainers-staff';
+  static const notificationsPath = '/notifications';
+
   static String programDetailPath(String trainingId) => '/programs/$trainingId';
   static String applicationFormPath(String trainingId) => '/programs/$trainingId/apply';
   static String applicationConfirmationPath(String referenceCode) => '/apply/confirmation/$referenceCode';
@@ -269,7 +278,7 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       // Student
       GoRoute(
-        path: '/student/home',
+        path: AppRoutes.studentHomePath,
         name: AppRoutes.studentHome,
         builder: (context, state) => const StudentHomeScreen(),
       ),
@@ -284,12 +293,12 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const MaterialsScreen(),
       ),
       GoRoute(
-        path: '/student/announcements',
+        path: AppRoutes.studentAnnouncementsPath,
         name: AppRoutes.studentAnnouncements,
         builder: (context, state) => const AnnouncementsScreen(),
       ),
       GoRoute(
-        path: '/student/certificate',
+        path: AppRoutes.myCertificatePath,
         name: AppRoutes.myCertificate,
         builder: (context, state) => const MyCertificateScreen(),
       ),
@@ -341,7 +350,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const StaffHomeScreen(),
       ),
       GoRoute(
-        path: '/staff/applications',
+        path: AppRoutes.applicationsInboxPath,
         name: AppRoutes.applicationsInbox,
         builder: (context, state) => const ApplicationsInboxScreen(),
       ),
@@ -377,7 +386,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const AnalyticsHomeScreen(),
       ),
       GoRoute(
-        path: '/admin/trainers-staff',
+        path: AppRoutes.trainerStaffManagementPath,
         name: AppRoutes.trainerStaffManagement,
         builder: (context, state) => const TrainerStaffManagementScreen(),
       ),
@@ -399,7 +408,7 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       // Shared / cross-cutting
       GoRoute(
-        path: '/notifications',
+        path: AppRoutes.notificationsPath,
         name: AppRoutes.notifications,
         builder: (context, state) => const NotificationsScreen(),
       ),

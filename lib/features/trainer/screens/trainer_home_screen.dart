@@ -14,6 +14,7 @@ import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_logo.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/status_badge.dart';
+import '../../shared_screens/widgets/notification_bell.dart';
 
 /// Trainer dashboard: assigned cohorts and quick access to roster,
 /// attendance, and grading. Landing screen after login for the Trainer role.
@@ -38,6 +39,7 @@ class TrainerHomeScreen extends ConsumerWidget {
           child: AppLogo(size: 24, color: AppColors.primary),
         ),
         actions: [
+          const NotificationBell(),
           IconButton(
             icon: const Icon(Icons.settings_outlined, color: AppColors.textPrimary),
             onPressed: () => context.push('/settings'),

@@ -41,7 +41,9 @@ class PrimaryButton extends StatelessWidget {
                 Icon(icon, size: 18),
                 const SizedBox(width: AppSpacing.sm),
               ],
-              Text(label),
+              // Flexible + ellipsis: in a narrow parent (e.g. half-width at
+              // ~360px) the label shortens instead of overflowing.
+              Flexible(child: Text(label, overflow: TextOverflow.ellipsis, maxLines: 1)),
             ],
           );
 

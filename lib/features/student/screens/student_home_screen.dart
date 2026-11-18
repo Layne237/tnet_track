@@ -12,6 +12,7 @@ import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_logo.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/progress_bar.dart';
+import '../../shared_screens/widgets/notification_bell.dart';
 
 /// Student dashboard: current cohort/track summary, quick actions, and
 /// recent activity. Landing screen after login for the Student role.
@@ -47,21 +48,31 @@ class StudentHomeScreen extends ConsumerWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Hi, $firstName 👋', style: AppTextStyles.headlineLarge),
-                      const SizedBox(height: AppSpacing.xs),
-                      Text('Welcome back to TNET TRACK', style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textSecondary)),
-                    ],
-                  ),
-                  GestureDetector(
-                    onTap: () => context.push('/student/profile'),
-                    child: CircleAvatar(
-                      radius: 22,
-                      backgroundColor: AppColors.primarySoft,
-                      child: const Icon(Icons.person, color: AppColors.primary),
+                  // Expanded so the greeting wraps instead of pushing the
+                  // bell and avatar off-screen at ~360px.
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Hi, $firstName 👋', style: AppTextStyles.headlineLarge),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text('Welcome back to TNET TRACK', style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textSecondary)),
+                      ],
                     ),
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const NotificationBell(),
+                      GestureDetector(
+                        onTap: () => context.push('/student/profile'),
+                        child: CircleAvatar(
+                          radius: 22,
+                          backgroundColor: AppColors.primarySoft,
+                          child: const Icon(Icons.person, color: AppColors.primary),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -256,7 +267,14 @@ class _QuickAccessTile extends StatelessWidget {
         children: [
           Icon(icon, color: AppColors.primary, size: 26),
           const SizedBox(height: AppSpacing.sm),
-          Text(label, style: AppTextStyles.bodySmall.copyWith(fontWeight: FontWeight.w600)),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.bodySmall.copyWith(fontWeight: FontWeight.w600),
+            ),
+          ),
         ],
       ),
     );

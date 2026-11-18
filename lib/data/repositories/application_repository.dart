@@ -26,6 +26,13 @@ class ApplicationRepository {
     );
   }
 
+  /// Applications submitted with [email] — how a signed-in student's own
+  /// application is linked, since applications are created before an
+  /// account exists and carry no uid.
+  Stream<List<ApplicationModel>> watchByEmail(String email) {
+    return _service.watchWhere((ref) => ref.where('email', isEqualTo: email));
+  }
+
   Future<ApplicationModel?> getByReferenceCode(String referenceCode) async {
     final results = await _service.getWhere(
       (ref) => ref.where('referenceCode', isEqualTo: referenceCode).limit(1),

@@ -11,6 +11,7 @@ import '../../../providers/staff_provider.dart';
 import '../../../providers/trainer_provider.dart' show allCohortsProvider;
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_logo.dart';
+import '../../shared_screens/widgets/notification_bell.dart';
 
 /// Staff/coordinator dashboard: pending applications and cohort counts at a
 /// glance, plus quick access to the rest of the Staff flow. Landing screen
@@ -46,6 +47,7 @@ class StaffHomeScreen extends ConsumerWidget {
           child: AppLogo(size: 24, color: AppColors.primary),
         ),
         actions: [
+          const NotificationBell(),
           IconButton(
             icon: const Icon(Icons.settings_outlined, color: AppColors.textPrimary),
             onPressed: () => context.push('/settings'),

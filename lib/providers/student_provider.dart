@@ -12,7 +12,8 @@ import '../data/repositories/material_repository.dart';
 import '../data/repositories/student_repository.dart';
 import '../data/repositories/training_repository.dart';
 import 'auth_provider.dart';
-import 'staff_provider.dart' show announcementRepositoryProvider;
+import '../data/models/application_model.dart';
+import 'staff_provider.dart' show announcementRepositoryProvider, applicationRepositoryProvider;
 import 'trainer_provider.dart' show cohortRepositoryProvider, studentAttendanceProvider;
 
 // Repository providers. Trainings and certificates are primarily read here
@@ -101,12 +102,9 @@ final materialsByTrainingProvider = StreamProvider.family<List<MaterialModel>, S
 final myAnnouncementsProvider = StreamProvider<List<AnnouncementModel>>((ref) {
   final cohort = ref.watch(currentCohortProvider).valueOrNull;
   return ref.watch(announcementRepositoryProvider).watchRecent(limit: 100).map((all) {
-    return all.where((a) {
-      final isBroadcast = a.cohortId == null && a.trainingId == null;
-      final matchesCohort = cohort != null && a.cohortId == cohort.id;
-      final matchesTraining = cohort != null && a.trainingId == cohort.trainingId;
-      return isBroadcast || matchesCohort || matchesTraining;
-    }).toList();
+    return all
+        .where((a) => announcementTargetsCohort(a, cohortId: cohort?.id, trainingId: cohort?.trainingId))
+        .toList();
   });
 });
 
@@ -147,4 +145,12 @@ final myTrackProgressProvider = Provider<TrackProgress?>((ref) {
     completedModules: attendedModuleIds.length,
     totalModules: training.curriculum.length,
   );
+});
+
+/// The signed-in student's own applications, linked by email (applications
+/// carry no uid). Feeds application-status notifications.
+final myApplicationsProvider = StreamProvider<List<ApplicationModel>>((ref) {
+  final student = ref.watch(currentStudentProvider).valueOrNull;
+  if (student == null || student.email.isEmpty) return Stream.value(const []);
+  return ref.watch(applicationRepositoryProvider).watchByEmail(student.email);
 });

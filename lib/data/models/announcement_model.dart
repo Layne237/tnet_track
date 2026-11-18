@@ -56,3 +56,18 @@ class AnnouncementModel {
     };
   }
 }
+
+/// Screen 13's targeting rule, in one place: an announcement reaches a member
+/// of [cohort] when it's a broadcast (no cohort/track target), aimed at that
+/// cohort, or aimed at that cohort's track. With no cohort, only broadcasts.
+/// Used by the student Announcements feed and the Notifications feed.
+bool announcementTargetsCohort(
+  AnnouncementModel announcement, {
+  required String? cohortId,
+  required String? trainingId,
+}) {
+  final isBroadcast = announcement.cohortId == null && announcement.trainingId == null;
+  final matchesCohort = cohortId != null && announcement.cohortId == cohortId;
+  final matchesTraining = trainingId != null && announcement.trainingId == trainingId;
+  return isBroadcast || matchesCohort || matchesTraining;
+}

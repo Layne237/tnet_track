@@ -30,6 +30,15 @@ class AttendanceRepository {
     );
   }
 
+  /// Attendance across several cohorts in one listener (Firestore `whereIn`
+  /// takes at most 30 values; a trainer never has anywhere near that many).
+  Stream<List<AttendanceModel>> watchByCohorts(List<String> cohortIds) {
+    if (cohortIds.isEmpty) return Stream.value(const []);
+    return _service.watchWhere(
+      (ref) => ref.where('cohortId', whereIn: cohortIds.take(30).toList()),
+    );
+  }
+
   Stream<List<AttendanceModel>> watchByCohortAndDate(String cohortId, DateTime date) {
     final dayStart = DateTime(date.year, date.month, date.day);
     final dayEnd = dayStart.add(const Duration(days: 1));

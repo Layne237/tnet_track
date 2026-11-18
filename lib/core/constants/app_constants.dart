@@ -34,6 +34,11 @@ class AppConstants {
   /// Whether the onboarding carousel has already been shown on this device.
   static const String onboardingSeenPrefKey = 'onboarding_seen';
 
+  /// Per-user notification read state (suffixed with the uid): the ids read
+  /// individually, and the "mark all as read" time.
+  static const String notificationReadIdsPrefKey = 'notifications_read_ids';
+  static const String notificationLastSeenPrefKey = 'notifications_last_seen';
+
   // Misc.
   static const Duration defaultAnimationDuration = Duration(milliseconds: 250);
   static const int paginationPageSize = 20;
