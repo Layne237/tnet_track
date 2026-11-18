@@ -1,9 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 
 import '../../core/constants/app_constants.dart';
-import '../../core/mock/mock_backend.dart';
+import '../../core/config/backend_config.dart';
+import '../../core/mock/mock_backend.dart' show MockBackend;
 import '../../data/services/firebase_auth_service.dart';
 import '../../shared/models/user_role.dart';
 
@@ -16,6 +16,16 @@ class AccountDeactivatedException implements Exception {
 
   @override
   String toString() => 'This account has been deactivated.';
+}
+
+/// Thrown by [AuthService.signIn] when the credentials are correct but there
+/// is no `users/{uid}` document (or it has no `role`) — e.g. an account made
+/// by hand in the Firebase console. The user is signed straight back out.
+class AccountNotSetUpException implements Exception {
+  const AccountNotSetUpException();
+
+  @override
+  String toString() => 'This account has not been set up.';
 }
 
 /// App-level auth orchestration: wraps [FirebaseAuthService] and resolves
@@ -35,7 +45,7 @@ class AuthService {
     FirebaseAuthService? firebaseAuthService,
     FirebaseFirestore? firestore,
   })  : _firebaseAuthService = firebaseAuthService ?? FirebaseAuthService(),
-        _firestore = firestore ?? (Firebase.apps.isNotEmpty ? FirebaseFirestore.instance : MockBackend.firestore);
+        _firestore = firestore ?? AppBackend.firestore;
 
   final FirebaseAuthService _firebaseAuthService;
   final FirebaseFirestore _firestore;
@@ -87,10 +97,22 @@ class AuthService {
       password: password,
     );
     final user = credential.user;
-    // Credentials were accepted before isActive is even checked — if the
-    // account turns out to be deactivated, sign straight back out rather
-    // than leaving a deactivated user authenticated.
-    if (user != null && !(await isAccountActive(user.uid))) {
+    if (user == null) return null;
+    // Credentials were accepted before the users/{uid} doc is even read —
+    // if it's missing (no role) or deactivated, sign straight back out
+    // rather than leaving the user authenticated.
+    Map<String, dynamic>? profile;
+    try {
+      profile = (await _firestore.collection(AppConstants.usersCollection).doc(user.uid).get()).data();
+    } catch (_) {
+      await _firebaseAuthService.signOut();
+      rethrow;
+    }
+    if (profile?['role'] is! String) {
+      await _firebaseAuthService.signOut();
+      throw const AccountNotSetUpException();
+    }
+    if (profile?['isActive'] == false) {
       await _firebaseAuthService.signOut();
       throw const AccountDeactivatedException();
     }

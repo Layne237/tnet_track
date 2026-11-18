@@ -1,8 +1,9 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_storage/firebase_storage.dart';
+
+import '../../core/config/backend_config.dart';
 
 /// Thin wrapper around Firebase Storage for uploads used across the app:
 /// profile photos, training materials, and generated certificate PDFs.
@@ -12,7 +13,7 @@ import 'package:firebase_storage/firebase_storage.dart';
 /// rather than at construction time.
 class StorageService {
   StorageService({FirebaseStorage? storage})
-      : _storage = storage ?? (Firebase.apps.isNotEmpty ? FirebaseStorage.instance : null);
+      : _storage = storage ?? AppBackend.storage;
 
   final FirebaseStorage? _storage;
 

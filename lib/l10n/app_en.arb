@@ -112,5 +112,6 @@
   "loginNoAccount": "Don't have an account?",
   "loginCreateAccount": "Create account",
   "loginInvalid": "Invalid email/phone or password. Please try again.",
-  "loginDeactivated": "This account has been deactivated. Contact the administrator."
+  "loginDeactivated": "This account has been deactivated. Contact the administrator.",
+  "loginNotSetUp": "This account has not been set up yet. Contact the administrator."
 }

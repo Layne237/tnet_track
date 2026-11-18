@@ -8,7 +8,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../shared/widgets/app_logo.dart';
 import '../../../shared/widgets/primary_button.dart';
-import '../auth_service.dart' show AccountDeactivatedException;
+import '../auth_service.dart' show AccountDeactivatedException, AccountNotSetUpException;
 import '../../../l10n/l10n.dart';
 
 /// Email/phone + password sign-in for Staff, Trainer, Student, and Admin
@@ -74,6 +74,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (!mounted) return;
       setState(() {
         _errorMessage = context.l10n.loginDeactivated;
+      });
+    } on AccountNotSetUpException {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = context.l10n.loginNotSetUp;
       });
     } catch (e) {
       if (!mounted) return;

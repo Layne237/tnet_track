@@ -323,4 +323,8 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get loginDeactivated =>
       'This account has been deactivated. Contact the administrator.';
+
+  @override
+  String get loginNotSetUp =>
+      'This account has not been set up yet. Contact the administrator.';
 }

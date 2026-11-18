@@ -391,6 +391,12 @@ class MockBackend {
       'createdAt': Timestamp.fromDate(now.subtract(const Duration(days: 2))),
     });
 
+    // Certificate-number counters (see CertificateRepository.issueOrUnlock),
+    // set past the seeded numbers (TNT-2026-0114, TNT-2025-0067) so a
+    // certificate issued in the demo never repeats one of them.
+    await firestore.collection(AppConstants.countersCollection).doc('2026').set({'certificateSeq': 114});
+    await firestore.collection(AppConstants.countersCollection).doc('2025').set({'certificateSeq': 67});
+
     // Materials for Frontend Development, spread over modules 1-3 (module 4
     // is left empty on purpose so the grouped list skips it) plus one for
     // the Data track that the demo student must NOT see.

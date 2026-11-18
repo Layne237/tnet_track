@@ -1,7 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 
-import '../../core/mock/mock_backend.dart';
+import '../../core/config/backend_config.dart';
+import '../../core/mock/mock_backend.dart' show MockBackend;
 
 /// Thin wrapper around [FirebaseAuth] used by repositories/providers so the
 /// rest of the app never touches the Firebase SDK directly.
@@ -11,7 +11,7 @@ import '../../core/mock/mock_backend.dart';
 /// against in-memory data instead of throwing.
 class FirebaseAuthService {
   FirebaseAuthService({FirebaseAuth? firebaseAuth})
-      : _auth = firebaseAuth ?? (Firebase.apps.isNotEmpty ? FirebaseAuth.instance : MockBackend.auth);
+      : _auth = firebaseAuth ?? AppBackend.auth;
 
   final FirebaseAuth _auth;
 

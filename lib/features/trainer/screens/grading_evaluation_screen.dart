@@ -1,4 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -211,36 +210,8 @@ class _GradingEvaluationScreenState extends ConsumerState<GradingEvaluationScree
     required String trainingId,
     required String cohortId,
   }) async {
-    final existing = await certificateRepository.getByStudentAndTraining(studentId, trainingId);
-    final now = DateTime.now();
-
-    if (existing != null) {
-      if (existing.isUnlocked) return; // already issued — nothing to change
-      await certificateRepository.update(existing.id, {
-        'isUnlocked': true,
-        'dateIssued': Timestamp.fromDate(now),
-      });
-      return;
-    }
-
-    final id = '${trainingId}_$studentId';
-    // Matches the app's existing "TNT-{year}-{4 digits}" convention (see
-    // the seeded certificates) without needing an atomic sequence counter,
-    // which this mock backend has no clean way to provide.
-    final certificateNumber = 'TNT-${now.year}-${(now.millisecondsSinceEpoch % 10000).toString().padLeft(4, '0')}';
-    await certificateRepository.create(
-      id,
-      CertificateModel(
-        id: id,
-        studentId: studentId,
-        trainingId: trainingId,
-        cohortId: cohortId,
-        certificateNumber: certificateNumber,
-        isUnlocked: true,
-        dateIssued: now,
-        createdAt: now,
-      ),
-    );
+    // Transactional: numbers come from counters/{year}, never duplicated.
+    await certificateRepository.issueOrUnlock(studentId: studentId, trainingId: trainingId, cohortId: cohortId);
   }
 
   @override

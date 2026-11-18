@@ -191,7 +191,26 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       // Signed in: resolve role once to drive post-login and cross-role
       // redirects.
-      final role = await authService.getUserRole(user.uid);
+      UserRole? role;
+      try {
+        role = await authService.getUserRole(user.uid);
+      } catch (error) {
+        // Unreadable users/{uid} (offline with no cache, or denied by the
+        // security rules): don't crash the redirect — treat it as no role.
+        debugPrint('Could not read the role for ${user.uid}: $error');
+      }
+
+      // A session with no users/{uid} doc (or one without a role) — e.g. an
+      // Auth user created by hand in the Firebase console, or a session
+      // restored after the doc was deleted. Sign-up writes the doc before it
+      // navigates to /role-redirect, so a null role there (or on a role
+      // route) can't be "still provisioning": sign out and explain.
+      if (role == null && (isProtected || path == '/role-redirect')) {
+        await authService.signOut();
+        ref.read(authErrorMessageProvider.notifier).state =
+            'This account has not been set up yet. Contact the administrator.';
+        return '/login';
+      }
 
       // An admin can deactivate an account (Trainer & Staff Management,
       // Screen 27) while that person is still signed in elsewhere —

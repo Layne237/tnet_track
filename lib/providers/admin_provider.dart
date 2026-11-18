@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/config/backend_config.dart';
 import '../data/models/grade_model.dart';
 import '../data/models/student_model.dart';
 import '../data/models/trainer_model.dart';
@@ -35,7 +36,7 @@ final currentUserAccountProvider = StreamProvider<UserAccountModel?>((ref) {
 /// the signed-in admin's own session — see this class's own doc comment
 /// in account_provisioning_service.dart for why that seam has to exist.
 final accountProvisioningServiceProvider = Provider<AccountProvisioningService>(
-  (ref) => MockAccountProvisioningService(),
+  (ref) => kUseFirebase ? FirebaseAccountProvisioningService() : MockAccountProvisioningService(),
 );
 
 /// Trainer and staff accounts, for the admin's Trainer & Staff Management

@@ -324,4 +324,8 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get loginDeactivated =>
       'Ce compte a été désactivé. Contactez l\'administrateur.';
+
+  @override
+  String get loginNotSetUp =>
+      'Ce compte n\'est pas encore configuré. Contactez l\'administrateur.';
 }

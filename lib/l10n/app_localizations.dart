@@ -619,6 +619,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This account has been deactivated. Contact the administrator.'**
   String get loginDeactivated;
+
+  /// No description provided for @loginNotSetUp.
+  ///
+  /// In en, this message translates to:
+  /// **'This account has not been set up yet. Contact the administrator.'**
+  String get loginNotSetUp;
 }
 
 class _AppLocalizationsDelegate

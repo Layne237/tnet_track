@@ -93,5 +93,6 @@
   "loginNoAccount": "Vous n'avez pas de compte ?",
   "loginCreateAccount": "Créer un compte",
   "loginInvalid": "E-mail/téléphone ou mot de passe invalide. Veuillez réessayer.",
-  "loginDeactivated": "Ce compte a été désactivé. Contactez l'administrateur."
+  "loginDeactivated": "Ce compte a été désactivé. Contactez l'administrateur.",
+  "loginNotSetUp": "Ce compte n'est pas encore configuré. Contactez l'administrateur."
 }

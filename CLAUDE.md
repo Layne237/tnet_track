@@ -6,8 +6,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **TNET TRACK** is a Flutter mobile app: a Training & Alumni Management System for **THE NET**, a
 digital skills training center in Douala, Cameroon. All 32 screens are built (no route points to a
-stub any more) and run end-to-end against the mock backend; remaining work is connecting real
-Firebase (grep `TODO: real Firebase` / `TODO: when real Firebase`) and translating the remaining
+stub any more) and run end-to-end against the mock backend; the same app also runs on real
+Firebase behind a switch (see Commands); remaining work is security rules, the open
+`TODO: real Firebase` / `TODO: when real Firebase` items, and translating the remaining
 English-only screens (see Localisation below).
 
 ### Roles
@@ -65,19 +66,24 @@ flutter build apk / build ios / build web   # platform release builds
 No custom build/lint/test tooling beyond the standard Flutter SDK commands — `analysis_options.yaml`
 just includes the stock `flutter_lints` rule set with no overrides.
 
-**Firebase is not yet connected, but a mock backend stands in for it** — `lib/main.dart` calls
-`Firebase.initializeApp()` without options, wrapped in a try/catch so a fresh `flutter run` still
-boots even though that call fails. Whenever `Firebase.apps.isEmpty`, `FirestoreService`
-([lib/data/services/firestore_service.dart](lib/data/services/firestore_service.dart)) and
-`FirebaseAuthService` ([lib/data/services/firebase_auth_service.dart](lib/data/services/firebase_auth_service.dart))
-fall back to `MockBackend` ([lib/core/mock/mock_backend.dart](lib/core/mock/mock_backend.dart)) — a
-`fake_cloud_firestore` + `firebase_auth_mocks`-backed in-memory stand-in — instead of the real SDK, so
-every repository and auth flow works end-to-end (sign up, sign in, browse, apply, dashboards) with no
-project configured. `main()` seeds it once at startup with demo trainings/cohorts/trainers/attendance/
-announcements. Demo login: `student@thenet.cm` / `password123` (an enrolled, mid-progress student);
-signing up fresh instead starts a new, unenrolled student. Run `flutterfire configure` to generate
-`lib/firebase_options.dart` and wire it in when a real project is ready — once `Firebase.apps` is
-non-empty, every fallback above switches to the real SDK automatically, no other code changes needed.
+**Backend switch: mock by default, real Firebase on request.** One compile-time flag,
+`kUseFirebase` (`bool.fromEnvironment('USE_FIREBASE')`, default `false`) in
+[lib/core/config/backend_config.dart](lib/core/config/backend_config.dart), picks the backend.
+`AppBackend.auth` / `.firestore` / `.storage` are the only place that chooses between the real
+SDK and `MockBackend` ([lib/core/mock/mock_backend.dart](lib/core/mock/mock_backend.dart), a
+`fake_cloud_firestore` + `firebase_auth_mocks` in-memory stand-in); every service
+(`FirestoreService`, `FirebaseAuthService`, `StorageService`, `AuthService`, account provisioning)
+falls back to them when no instance is injected. `main()` calls `AppBackend.init()`:
+- **Mock (default — `flutter run`, `flutter test`, the Vercel build):** Firebase is never
+  initialised; the mock is seeded with demo data. Demo login: `student@thenet.cm` /
+  `password123`; signing up fresh starts a new, unenrolled student.
+- **Firebase (`--dart-define=USE_FIREBASE=true`):** `Firebase.initializeApp(options:
+  DefaultFirebaseOptions.currentPlatform)` against project `tnet-track`; no seeding, no demo
+  accounts. `lib/firebase_options.dart` must be the real file from `flutterfire configure
+  --project=tnet-track` (the committed one is a placeholder that throws).
+  Trainer/staff accounts are created on a secondary `FirebaseApp` named `provisioning`, so the
+  admin stays signed in. Certificate numbers come from a transaction on `counters/{year}`.
+  Composite indexes live in `firestore.indexes.json` (`firebase deploy --only firestore:indexes`).
 
 ## Architecture
 

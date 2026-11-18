@@ -25,6 +25,10 @@ class AppConstants {
   static const String materialsCollection = 'materials';
   static const String gradesCollection = 'grades';
 
+  /// `counters/{year}` — `{certificateSeq: int}`, the last certificate
+  /// number issued that year (see CertificateRepository.issueOrUnlock).
+  static const String countersCollection = 'counters';
+
   // Storage paths.
   static const String profilePhotosPath = 'profile_photos';
   static const String materialsPath = 'materials';
