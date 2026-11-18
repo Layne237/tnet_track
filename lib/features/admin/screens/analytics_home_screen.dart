@@ -12,6 +12,7 @@ import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_logo.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../analytics_calculator.dart';
+import '../widgets/success_rate_charts.dart';
 
 /// Admin/institution dashboard: enrollment, completion, and dropout KPIs
 /// at a glance, year-over-year success rate, popular-themes breakdown, and
@@ -277,12 +278,7 @@ class _YearChartCard extends ConsumerWidget {
             children: [
               SizedBox(
                 height: 180,
-                child: years.length == 1
-                    ? _SingleYearBar(
-                        year: years.first,
-                        tally: byYear[years.first]!,
-                      )
-                    : _YearLineChart(years: years, byYear: byYear),
+                child: SuccessRateByYearChart(byYear: byYear),
               ),
               const SizedBox(height: AppSpacing.sm),
               const Divider(height: 1),
@@ -309,147 +305,6 @@ class _YearChartCard extends ConsumerWidget {
             style: AppTextStyles.bodySmall,
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _YearLineChart extends StatelessWidget {
-  const _YearLineChart({required this.years, required this.byYear});
-
-  final List<int> years;
-  final Map<int, CompletionTally> byYear;
-
-  @override
-  Widget build(BuildContext context) {
-    final spots = [
-      for (final year in years)
-        if (byYear[year]!.rate != null)
-          FlSpot(year.toDouble(), byYear[year]!.rate!),
-    ];
-    if (spots.isEmpty) {
-      return Center(
-        child: Text(
-          'No evaluated cohorts yet.',
-          style: AppTextStyles.bodySmall,
-        ),
-      );
-    }
-
-    return LineChart(
-      LineChartData(
-        minY: 0,
-        maxY: 1,
-        gridData: const FlGridData(show: false),
-        borderData: FlBorderData(show: false),
-        titlesData: FlTitlesData(
-          topTitles: const AxisTitles(
-            sideTitles: SideTitles(showTitles: false),
-          ),
-          rightTitles: const AxisTitles(
-            sideTitles: SideTitles(showTitles: false),
-          ),
-          leftTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: true,
-              reservedSize: 36,
-              getTitlesWidget: (value, meta) => Text(
-                '${(value * 100).round()}%',
-                style: AppTextStyles.bodySmall,
-              ),
-            ),
-          ),
-          bottomTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: true,
-              getTitlesWidget: (value, meta) {
-                final year = value.round();
-                if (!years.contains(year)) return const SizedBox.shrink();
-                return Text('$year', style: AppTextStyles.bodySmall);
-              },
-            ),
-          ),
-        ),
-        lineBarsData: [
-          LineChartBarData(
-            spots: spots,
-            isCurved: false,
-            color: AppColors.primary,
-            barWidth: 3,
-            dotData: const FlDotData(show: true),
-            belowBarData: BarAreaData(show: true, color: AppColors.primarySoft),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// A single year's bar, used instead of [_YearLineChart] when there's only
-/// one data point — a lone dot with no line to connect it to is
-/// meaningless, and fl_chart's [LineChart] draws nothing else for it.
-class _SingleYearBar extends StatelessWidget {
-  const _SingleYearBar({required this.year, required this.tally});
-
-  final int year;
-  final CompletionTally tally;
-
-  @override
-  Widget build(BuildContext context) {
-    final rate = tally.rate;
-    if (rate == null) {
-      return Center(
-        child: Text(
-          '$year: no evaluated students yet.',
-          style: AppTextStyles.bodySmall,
-        ),
-      );
-    }
-
-    return BarChart(
-      BarChartData(
-        maxY: 1,
-        alignment: BarChartAlignment.center,
-        gridData: const FlGridData(show: false),
-        borderData: FlBorderData(show: false),
-        titlesData: FlTitlesData(
-          topTitles: const AxisTitles(
-            sideTitles: SideTitles(showTitles: false),
-          ),
-          rightTitles: const AxisTitles(
-            sideTitles: SideTitles(showTitles: false),
-          ),
-          leftTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: true,
-              reservedSize: 36,
-              getTitlesWidget: (value, meta) => Text(
-                '${(value * 100).round()}%',
-                style: AppTextStyles.bodySmall,
-              ),
-            ),
-          ),
-          bottomTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: true,
-              getTitlesWidget: (value, meta) =>
-                  Text('$year', style: AppTextStyles.bodySmall),
-            ),
-          ),
-        ),
-        barGroups: [
-          BarChartGroupData(
-            x: 0,
-            barRods: [
-              BarChartRodData(
-                toY: rate,
-                color: AppColors.primary,
-                width: 40,
-                borderRadius: BorderRadius.circular(4),
-              ),
-            ],
-          ),
-        ],
       ),
     );
   }

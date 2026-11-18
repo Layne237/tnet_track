@@ -68,6 +68,11 @@ dependencies:
   firebase_auth_mocks: ^0.14.2
   url_launcher: ^6.3.2
 
+  # File export (Detailed Analytics CSV): share sheet on mobile/desktop;
+  # `web` gives a plain browser download on the web build.
+  share_plus: ^13.3.1
+  web: ^1.1.1
+
 # fake_cloud_firestore throws in release builds (it mixes in a test-only
 # MockPlatformInterfaceMixin); use a locally patched copy so the mock backend
 # also works in release/web builds. See third_party/fake_cloud_firestore/PATCHES.md.

@@ -246,3 +246,82 @@ final enrollmentSummaryProvider = Provider<EnrollmentSummary>((ref) {
     alumni: alumni,
   );
 });
+
+// ---------------------------------------------------------------------------
+// Detailed Analytics (Screen 29). Each section gets its own provider so a
+// failure in one (e.g. trainings for the chart labels) never blanks another.
+// All of them call the same pure calculator functions as Screen 26, with an
+// [AnalyticsFilter]; AnalyticsFilter.none reproduces Screen 26 exactly.
+// ---------------------------------------------------------------------------
+
+/// KPI row: tally + number of completed cohorts included.
+final filteredAnalyticsKpisProvider =
+    Provider.family<AsyncValue<AnalyticsKpis>, AnalyticsFilter>((ref, filter) {
+      return _combine3(
+        ref.watch(allCohortsProvider),
+        ref.watch(allGradesProvider),
+        ref.watch(studentRegistryProvider),
+        (c, g, s) =>
+            analyticsKpis(cohorts: c, grades: g, students: s, filter: filter),
+      );
+    });
+
+/// Chart data by year, narrowed by the filter.
+final filteredTallyByYearProvider =
+    Provider.family<AsyncValue<Map<int, CompletionTally>>, AnalyticsFilter>((
+      ref,
+      filter,
+    ) {
+      return _combine3(
+        ref.watch(allCohortsProvider),
+        ref.watch(allGradesProvider),
+        ref.watch(studentRegistryProvider),
+        (c, g, s) => completionTallyByYear(
+          cohorts: c,
+          grades: g,
+          students: s,
+          filter: filter,
+        ),
+      );
+    });
+
+/// Chart data by training id, narrowed by the filter.
+final filteredTallyByTrainingProvider =
+    Provider.family<AsyncValue<Map<String, CompletionTally>>, AnalyticsFilter>(
+      (ref, filter) {
+        return _combine3(
+          ref.watch(allCohortsProvider),
+          ref.watch(allGradesProvider),
+          ref.watch(studentRegistryProvider),
+          (c, g, s) => completionTallyByTraining(
+            cohorts: c,
+            grades: g,
+            students: s,
+            filter: filter,
+          ),
+        );
+      },
+    );
+
+/// Breakdown table / CSV rows, narrowed by the filter.
+final cohortBreakdownProvider =
+    Provider.family<AsyncValue<List<CohortBreakdownRow>>, AnalyticsFilter>((
+      ref,
+      filter,
+    ) {
+      return _combine5(
+        ref.watch(allCohortsProvider),
+        ref.watch(allGradesProvider),
+        ref.watch(studentRegistryProvider),
+        ref.watch(allTrainingsForStaffProvider),
+        ref.watch(allTrainersProvider),
+        (c, g, s, tr, tn) => cohortBreakdown(
+          cohorts: c,
+          grades: g,
+          students: s,
+          trainings: tr,
+          trainers: tn,
+          filter: filter,
+        ),
+      );
+    });
