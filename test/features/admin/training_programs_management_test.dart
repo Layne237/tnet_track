@@ -18,8 +18,12 @@ import 'package:tnet_track/data/services/firestore_service.dart';
 import 'package:tnet_track/features/admin/analytics_calculator.dart';
 import 'package:tnet_track/features/admin/program_summary.dart';
 import 'package:tnet_track/features/admin/screens/training_programs_management_screen.dart';
+import 'package:tnet_track/features/public/screens/application_form_screen.dart';
+import 'package:tnet_track/features/public/screens/browse_trainings_screen.dart';
+import 'package:tnet_track/features/public/screens/program_detail_screen.dart';
 import 'package:tnet_track/providers/student_provider.dart';
 import 'package:tnet_track/providers/trainer_provider.dart';
+import 'package:tnet_track/shared/widgets/status_badge.dart';
 
 // ---------------------------------------------------------------------------
 // Model builders (for the pure calculator tests)
@@ -85,13 +89,17 @@ GradeModel _grade({
   );
 }
 
-StudentModel _student(String id, {EnrollmentStatus status = EnrollmentStatus.active}) {
+StudentModel _student(
+  String id, {
+  EnrollmentStatus status = EnrollmentStatus.active,
+  List<String> tracks = const [],
+}) {
   return StudentModel(
     id: id,
     name: 'Student $id',
     email: '$id@thenet.cm',
     phone: '+237 600 00 00 00',
-    enrolledTracks: const [],
+    enrolledTracks: tracks,
     status: status,
     createdAt: DateTime(2024),
   );
@@ -120,13 +128,18 @@ FirestoreService<T> _service<T>(
 /// touches the process-wide [MockBackend] singleton.
 Future<void> _pumpScreen(
   WidgetTester tester,
-  FakeFirebaseFirestore firestore,
-) async {
+  FakeFirebaseFirestore firestore, {
+  Widget home = const TrainingProgramsManagementScreen(),
+  TrainingRepository? trainingRepository,
+}) async {
   await tester.pumpWidget(
     ProviderScope(
+      // A fresh scope per pump, so switching `home` between screens is like
+      // arriving at that screen anew rather than reusing cached streams.
+      key: UniqueKey(),
       overrides: [
         trainingRepositoryProvider.overrideWithValue(
-          TrainingRepository(
+          trainingRepository ?? TrainingRepository(
             service: _service<TrainingModel>(
               firestore,
               'trainings',
@@ -176,7 +189,7 @@ Future<void> _pumpScreen(
           ),
         ),
       ],
-      child: const MaterialApp(home: TrainingProgramsManagementScreen()),
+      child: MaterialApp(home: home),
     ),
   );
   await _settle(tester);
@@ -278,12 +291,13 @@ Future<void> _seedStudent(
   FakeFirebaseFirestore firestore, {
   required String id,
   String status = 'active',
+  List<String> enrolledTracks = const [],
 }) {
   return firestore.collection('students').doc(id).set({
     'name': 'Student $id',
     'email': '$id@thenet.cm',
     'phone': '+237 600 00 00 00',
-    'enrolledTracks': const <String>[],
+    'enrolledTracks': enrolledTracks,
     'currentCohortId': null,
     'profilePhotoUrl': null,
     'status': status,
@@ -291,24 +305,34 @@ Future<void> _seedStudent(
   });
 }
 
-Future<void> _seedGrade(
-  FakeFirebaseFirestore firestore, {
-  required String id,
-  required String cohortId,
-  required String studentId,
-  required String trainingId,
-  required bool passed,
-}) {
-  return firestore.collection('grades').doc(id).set({
-    'studentId': studentId,
-    'cohortId': cohortId,
-    'trainingId': trainingId,
-    'score': null,
-    'passed': passed,
-    'notes': null,
-    'evaluatedByTrainerId': 'tr',
-    'evaluatedAt': Timestamp.fromDate(DateTime(2024)),
-  });
+/// A training repository whose writes always fail, to prove a failed save
+/// keeps the form's contents.
+class _FailingTrainingRepository extends TrainingRepository {
+  _FailingTrainingRepository(FakeFirebaseFirestore firestore)
+      : super(
+          service: _service<TrainingModel>(
+            firestore,
+            'trainings',
+            TrainingModel.fromFirestore,
+            (t) => t.toFirestore(),
+          ),
+        );
+
+  @override
+  Future<void> create(String id, TrainingModel training) async {
+    throw Exception('offline');
+  }
+}
+
+Finder _badge(String label) => find.widgetWithText(StatusBadge, label);
+
+Future<void> _bigSurface(WidgetTester tester) async {
+  await tester.binding.setSurfaceSize(const Size(600, 1800));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+}
+
+Future<Map<String, dynamic>> _doc(FakeFirebaseFirestore store, String path, String id) async {
+  return (await store.collection(path).doc(id).get()).data()!;
 }
 
 void main() {
@@ -316,42 +340,41 @@ void main() {
   // buildProgramSummaries — pure calculator, independently testable
   // -------------------------------------------------------------------------
   group('buildProgramSummaries', () {
-    test('counts each student once across a training\'s cohorts', () {
-      final summaries = buildProgramSummaries(
-        trainings: [_training('t1', 'Frontend')],
-        cohorts: [
-          _cohort(id: 'c1', trainingId: 't1', studentIds: ['s1', 's2']),
-          _cohort(
-            id: 'c2',
-            trainingId: 't1',
-            studentIds: ['s2', 's3'],
-            status: CohortStatus.completed,
-          ),
-        ],
-        trainers: const [],
-        grades: const [],
-        students: [_student('s1'), _student('s2'), _student('s3')],
-      );
-
-      expect(summaries, hasLength(1));
-      expect(summaries.single.enrolledCount, 3);
-    });
-
-    test('the enrolled count spans all cohorts, not just the current one', () {
+    test('counts students whose enrolledTracks contain the training', () {
       final summaries = buildProgramSummaries(
         trainings: [_training('t1', 'Frontend'), _training('t2', 'Data')],
-        cohorts: [
-          _cohort(id: 'c1', trainingId: 't1', studentIds: ['s1']),
-          _cohort(id: 'c2', trainingId: 't2', studentIds: ['s1', 's2']),
-        ],
+        cohorts: const [],
         trainers: const [],
         grades: const [],
-        students: [_student('s1'), _student('s2')],
+        students: [
+          _student('s1', tracks: ['t1']),
+          _student('s2', tracks: ['t1', 't2']),
+          _student('s3', tracks: ['t2']),
+          _student('s4'),
+        ],
       );
 
       final byId = {for (final s in summaries) s.training.id: s};
-      expect(byId['t1']!.enrolledCount, 1);
+      expect(byId['t1']!.enrolledCount, 2);
       expect(byId['t2']!.enrolledCount, 2);
+    });
+
+    test('counts every cohort, and active/upcoming ones separately', () {
+      final summaries = buildProgramSummaries(
+        trainings: [_training('t1', 'Frontend')],
+        cohorts: [
+          _cohort(id: 'c1', trainingId: 't1', status: CohortStatus.active),
+          _cohort(id: 'c2', trainingId: 't1', status: CohortStatus.upcoming),
+          _cohort(id: 'c3', trainingId: 't1', status: CohortStatus.completed),
+          _cohort(id: 'c4', trainingId: 'other', status: CohortStatus.active),
+        ],
+        trainers: const [],
+        grades: const [],
+        students: const [],
+      );
+
+      expect(summaries.single.cohortCount, 3);
+      expect(summaries.single.liveCohortCount, 2);
     });
 
     test('aggregates completion across completed cohorts, ignoring the rest', () {
@@ -425,16 +448,17 @@ void main() {
       );
     });
 
-    test('a training with no cohorts has no enrollment, completion, or trainer', () {
-      final summaries = buildProgramSummaries(
+    test('a training with no cohorts has no counts, completion, or trainer', () {
+      final summary = buildProgramSummaries(
         trainings: [_training('t1', 'Lonely Track')],
         cohorts: const [],
         trainers: const [],
         grades: const [],
         students: const [],
-      );
+      ).single;
 
-      final summary = summaries.single;
+      expect(summary.cohortCount, 0);
+      expect(summary.liveCohortCount, 0);
       expect(summary.enrolledCount, 0);
       expect(summary.completion, CompletionTally.zero);
       expect(summary.completionRate, isNull);
@@ -460,6 +484,70 @@ void main() {
     });
   });
 
+  group('filterProgramSummaries', () {
+    final summaries = buildProgramSummaries(
+      trainings: [
+        _training('t1', 'Frontend Development'),
+        _training('t2', 'Data Analysis', isPublished: false),
+        _training('t3', 'Backend Development', isPublished: false),
+      ],
+      cohorts: const [],
+      trainers: const [],
+      grades: const [],
+      students: const [],
+    );
+    List<String> titles(List<ProgramSummary> s) => s.map((e) => e.training.title).toList();
+
+    test('searches titles case-insensitively', () {
+      expect(
+        titles(filterProgramSummaries(summaries, query: '  DEVELOP ')),
+        ['Backend Development', 'Frontend Development'],
+      );
+    });
+
+    test('Open / Closed follow isPublished', () {
+      expect(
+        titles(filterProgramSummaries(summaries, filter: ProgramStatusFilter.open)),
+        ['Frontend Development'],
+      );
+      expect(
+        titles(filterProgramSummaries(summaries, filter: ProgramStatusFilter.closed)),
+        ['Backend Development', 'Data Analysis'],
+      );
+    });
+
+    test('search and filter combine', () {
+      expect(
+        titles(filterProgramSummaries(
+          summaries,
+          query: 'development',
+          filter: ProgramStatusFilter.closed,
+        )),
+        ['Backend Development'],
+      );
+    });
+  });
+
+  group('form helpers', () {
+    test('parsePrerequisites splits on commas and new lines', () {
+      expect(
+        parsePrerequisites('A-Level, Laptop\nBasic English\n\n , '),
+        ['A-Level', 'Laptop', 'Basic English'],
+      );
+    });
+
+    test('buildCurriculum numbers modules 1..n in list order', () {
+      final modules = buildCurriculum([
+        (title: ' CSS ', description: ''),
+        (title: 'HTML', description: 'Markup'),
+      ]);
+      expect(modules.map((m) => (m.order, m.title, m.description)).toList(), [
+        (1, 'CSS', null),
+        (2, 'HTML', 'Markup'),
+      ]);
+    });
+  });
+
   // -------------------------------------------------------------------------
   // TrainingProgramsManagementScreen — widget tests against an isolated store
   // -------------------------------------------------------------------------
@@ -472,6 +560,7 @@ void main() {
         firestore,
         id: 'training-frontend',
         title: 'Frontend Development',
+        description: 'Build modern web interfaces.',
         category: 'Web Development',
         durationWeeks: 12,
         isPublished: true,
@@ -487,14 +576,8 @@ void main() {
         durationWeeks: 10,
         isPublished: false,
       );
-      await _seedTrainer(
-        firestore,
-        id: 'trainer-jp',
-        name: 'Jean Paul',
-        isLeadTrainer: true,
-      );
-      // Frontend: an active cohort plus a completed one that yields a 100%
-      // completion rate; both share students so the distinct count stays 2.
+      await _seedTrainer(firestore, id: 'trainer-jp', name: 'Jean Paul', isLeadTrainer: true);
+      // Frontend: one active, one upcoming, one completed cohort.
       await _seedCohort(
         firestore,
         id: 'cohort-fl7',
@@ -506,22 +589,19 @@ void main() {
       );
       await _seedCohort(
         firestore,
+        id: 'cohort-fl8',
+        trainingId: 'training-frontend',
+        name: 'FL8',
+        status: 'upcoming',
+      );
+      await _seedCohort(
+        firestore,
         id: 'cohort-fl1',
         trainingId: 'training-frontend',
         name: 'FL1',
-        trainerIds: ['trainer-jp'],
         studentIds: ['s1'],
         status: 'completed',
       );
-      await _seedGrade(
-        firestore,
-        id: 'g-fl1-s1',
-        cohortId: 'cohort-fl1',
-        studentId: 's1',
-        trainingId: 'training-frontend',
-        passed: true,
-      );
-      // Data: an upcoming cohort, no trainer, one student.
       await _seedCohort(
         firestore,
         id: 'cohort-da3',
@@ -530,171 +610,369 @@ void main() {
         studentIds: ['s3'],
         status: 'upcoming',
       );
-      for (final id in ['s1', 's2', 's3']) {
-        await _seedStudent(firestore, id: id);
-      }
+      await _seedStudent(firestore, id: 's1', enrolledTracks: ['training-frontend']);
+      await _seedStudent(firestore, id: 's2', enrolledTracks: ['training-frontend']);
+      await _seedStudent(firestore, id: 's3', enrolledTracks: ['training-data']);
     });
 
-    testWidgets('lists programs with category, enrollment, rate and state', (
-      tester,
-    ) async {
-      await tester.binding.setSurfaceSize(const Size(600, 1600));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-
+    testWidgets('rows show category, duration, status, cohort and student counts', (tester) async {
+      await _bigSurface(tester);
       await _pumpScreen(tester, firestore);
 
-      expect(find.text('2 programs · 1 open for intake'), findsOneWidget);
+      expect(find.text('Training Programs'), findsOneWidget);
+      expect(find.text('2 programmes · 1 open'), findsOneWidget);
 
       expect(find.text('Frontend Development'), findsOneWidget);
       expect(find.text('WEB DEVELOPMENT'), findsOneWidget);
-      expect(find.text('2 enrolled'), findsOneWidget);
-      expect(find.text('100%'), findsOneWidget);
-      expect(find.text('Jean Paul'), findsOneWidget);
+      expect(find.text('12 wks'), findsOneWidget);
+      expect(find.text('3 cohorts'), findsOneWidget);
+      expect(find.text('2 students'), findsOneWidget);
 
       expect(find.text('Data Analysis'), findsOneWidget);
-      expect(find.text('DATA'), findsOneWidget);
-      expect(find.text('1 enrolled'), findsOneWidget);
+      expect(find.text('10 wks'), findsOneWidget);
+      expect(find.text('1 cohort'), findsOneWidget);
+      expect(find.text('1 student'), findsOneWidget);
 
-      // Frontend is open, Data is closed.
-      expect(find.text('Open'), findsOneWidget);
-      expect(find.text('Closed'), findsOneWidget);
+      expect(_badge('Open'), findsOneWidget);
+      expect(_badge('Closed'), findsOneWidget);
     });
 
-    testWidgets('toggling the status pill flips the published flag', (
+    testWidgets('search and filter chips narrow the list; no results is distinct from empty', (
       tester,
     ) async {
-      await tester.binding.setSurfaceSize(const Size(600, 1600));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-
+      await _bigSurface(tester);
       await _pumpScreen(tester, firestore);
 
-      await _tapText(tester, 'Open');
+      await tester.enterText(find.byType(TextField).first, 'data');
+      await _settle(tester);
+      expect(find.text('Data Analysis'), findsOneWidget);
+      expect(find.text('Frontend Development'), findsNothing);
 
-      final doc = await firestore
-          .collection('trainings')
-          .doc('training-frontend')
-          .get();
-      expect(doc.data()!['isPublished'], isFalse);
+      await tester.enterText(find.byType(TextField).first, 'zzz');
+      await _settle(tester);
+      expect(find.text('No matching programmes'), findsOneWidget);
+      expect(find.text('No programmes yet'), findsNothing);
 
-      // Both programs now read Closed; the header drops to zero open.
-      expect(find.text('Closed'), findsNWidgets(2));
-      expect(find.text('Open'), findsNothing);
-      expect(find.text('2 programs · 0 open for intake'), findsOneWidget);
-    });
+      await _tapText(tester, 'Clear filters');
+      expect(find.text('Data Analysis'), findsOneWidget);
+      expect(find.text('Frontend Development'), findsOneWidget);
 
-    testWidgets('reopening a closed program flips the flag back on', (
-      tester,
-    ) async {
-      await tester.binding.setSurfaceSize(const Size(600, 1600));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await _tapText(tester, 'Closed', first: true); // the chip
+      expect(find.text('Data Analysis'), findsOneWidget);
+      expect(find.text('Frontend Development'), findsNothing);
 
-      await _pumpScreen(tester, firestore);
-
-      await _tapText(tester, 'Closed');
-
-      final doc = await firestore
-          .collection('trainings')
-          .doc('training-data')
-          .get();
-      expect(doc.data()!['isPublished'], isTrue);
+      await _tapText(tester, 'Open', first: true);
+      expect(find.text('Data Analysis'), findsNothing);
+      expect(find.text('Frontend Development'), findsOneWidget);
     });
 
     testWidgets('an empty store shows the empty state', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(600, 1600));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-
+      await _bigSurface(tester);
       await _pumpScreen(tester, FakeFirebaseFirestore());
 
-      expect(find.text('No programs yet'), findsOneWidget);
-      expect(find.text('0 programs · 0 open for intake'), findsOneWidget);
+      expect(find.text('No programmes yet'), findsOneWidget);
+      expect(find.text('No matching programmes'), findsNothing);
     });
 
-    testWidgets('creating a program writes a published training with its curriculum', (
+    testWidgets('the details sheet shows everything and offers Edit / Close, never delete', (
       tester,
     ) async {
-      await tester.binding.setSurfaceSize(const Size(600, 1600));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await _bigSurface(tester);
+      await _pumpScreen(tester, firestore);
 
+      await _tapText(tester, 'Frontend Development');
+
+      expect(find.text('Build modern web interfaces.'), findsOneWidget);
+      expect(find.text('1. HTML & CSS'), findsOneWidget);
+      expect(find.text('3 cohorts (2 active/upcoming)'), findsOneWidget);
+      expect(find.text('Edit'), findsOneWidget);
+      expect(find.text('Close'), findsOneWidget);
+
+      expect(find.textContaining(RegExp('delete|remove programme', caseSensitive: false)), findsNothing);
+      expect(find.byIcon(Icons.delete_outline), findsNothing);
+      expect(find.byIcon(Icons.delete), findsNothing);
+    });
+
+    testWidgets('closing asks for confirmation with the live cohort count, leaves cohorts '
+        'and students intact, and reopening restores it', (tester) async {
+      await _bigSurface(tester);
+      await _pumpScreen(tester, firestore);
+
+      final cohortsBefore = await firestore.collection('cohorts').get();
+      final studentsBefore = await firestore.collection('students').get();
+
+      await _tapText(tester, 'Frontend Development');
+      await _tapText(tester, 'Close');
+
+      expect(find.text('Close Frontend Development?'), findsOneWidget);
+      expect(find.textContaining('2 active or upcoming cohorts'), findsOneWidget);
+      expect(find.textContaining('not affected'), findsOneWidget);
+
+      // Cancel leaves it open.
+      await _tapText(tester, 'Cancel');
+      expect((await _doc(firestore, 'trainings', 'training-frontend'))['isPublished'], isTrue);
+
+      await _tapText(tester, 'Close');
+      await _tapText(tester, 'Close programme');
+      expect((await _doc(firestore, 'trainings', 'training-frontend'))['isPublished'], isFalse);
+
+      // Nothing downstream was touched.
+      final cohortsAfter = await firestore.collection('cohorts').get();
+      final studentsAfter = await firestore.collection('students').get();
+      expect(
+        cohortsAfter.docs.map((d) => d.data()).toList(),
+        cohortsBefore.docs.map((d) => d.data()).toList(),
+      );
+      expect(
+        studentsAfter.docs.map((d) => d.data()).toList(),
+        studentsBefore.docs.map((d) => d.data()).toList(),
+      );
+
+      // The sheet flips in place; reopening needs no confirmation.
+      expect(find.text('Reopen'), findsOneWidget);
+      await _tapText(tester, 'Reopen');
+      expect(find.byType(AlertDialog), findsNothing);
+      expect((await _doc(firestore, 'trainings', 'training-frontend'))['isPublished'], isTrue);
+    });
+
+    testWidgets('the dialog states 1 cohort in the singular for a single upcoming cohort', (
+      tester,
+    ) async {
+      await _bigSurface(tester);
+      await firestore.collection('trainings').doc('training-data').update({'isPublished': true});
+      await _pumpScreen(tester, firestore);
+
+      await _tapText(tester, 'Data Analysis');
+      await _tapText(tester, 'Close');
+      expect(find.textContaining('1 active or upcoming cohort.'), findsOneWidget);
+    });
+
+    testWidgets('closing a programme with no active/upcoming cohorts needs no confirmation', (
+      tester,
+    ) async {
+      await _bigSurface(tester);
       final store = FakeFirebaseFirestore();
+      await _seedTraining(store, id: 't-old', title: 'Old Track', category: 'Data');
+      await _seedCohort(store, id: 'c-old', trainingId: 't-old', name: 'OT1', status: 'completed');
       await _pumpScreen(tester, store);
 
-      await _tapText(tester, 'New');
-      expect(find.text('New Program'), findsOneWidget);
+      await _tapText(tester, 'Old Track');
+      await _tapText(tester, 'Close');
+      expect(find.byType(AlertDialog), findsNothing);
+      expect((await _doc(store, 'trainings', 't-old'))['isPublished'], isFalse);
+    });
+
+    testWidgets('create → appears in admin list and Browse; close → hidden from Browse and '
+        'apply; reopen → back', (tester) async {
+      await _bigSurface(tester);
+      await _pumpScreen(tester, firestore);
+
+      await tester.tap(find.byType(FloatingActionButton));
+      await _settle(tester);
+      expect(find.text('New Programme'), findsOneWidget);
 
       final fields = find.byType(TextFormField);
       await tester.enterText(fields.at(0), 'Cloud Computing');
-      await tester.enterText(fields.at(1), 'Cloud');
-      await tester.enterText(fields.at(2), '6');
-      await tester.enterText(fields.at(3), 'Learn the cloud.');
+      await tester.enterText(fields.at(1), '6');
+      await tester.enterText(fields.at(2), 'Learn the cloud.');
+      await tester.enterText(fields.at(3), 'Laptop, Basic Linux\nEnglish');
+      await tester.tap(find.byKey(const ValueKey('category')));
       await _settle(tester);
-
+      await _tapText(tester, 'Web Development');
       await _tapText(tester, 'Add module');
-      final withModule = find.byType(TextFormField);
-      await tester.enterText(withModule.at(5), 'Cloud 101');
+      await tester.enterText(find.byType(TextFormField).at(4), 'Cloud 101');
       await _settle(tester);
+      await _tapText(tester, 'Create programme');
 
-      await _tapText(tester, 'Create program');
-
-      final trainings = await store.collection('trainings').get();
-      final created = trainings.docs.firstWhere(
-        (d) => d.data()['title'] == 'Cloud Computing',
-      );
-      expect(created.data()['category'], 'Cloud');
+      final trainings = await firestore.collection('trainings').get();
+      final created = trainings.docs.firstWhere((d) => d.data()['title'] == 'Cloud Computing');
+      // Firestore auto-id, not a title-derived slug.
+      expect(created.id, hasLength(20));
+      expect(created.data()['category'], 'Web Development');
       expect(created.data()['durationWeeks'], 6);
+      expect(created.data()['prerequisites'], ['Laptop', 'Basic Linux', 'English']);
       expect(created.data()['isPublished'], isTrue);
-      final curriculum = created.data()['curriculum'] as List;
-      expect(curriculum, hasLength(1));
-      expect((curriculum.single as Map)['title'], 'Cloud 101');
+      expect(created.data()['curriculum'], [
+        {'order': 1, 'title': 'Cloud 101', 'description': null},
+      ]);
+      expect(find.text('Cloud Computing'), findsWidgets); // in the admin list
+      expect(find.text('3 programmes · 2 open'), findsOneWidget);
+
+      // Public Browse lists it.
+      await _pumpScreen(tester, firestore, home: const BrowseTrainingsScreen());
+      expect(find.text('Cloud Computing'), findsOneWidget);
+      expect(find.text('Data Analysis'), findsNothing); // closed in the seed
+
+      // Close it from the admin screen (no cohorts → no dialog).
+      await _pumpScreen(tester, firestore);
+      await _tapText(tester, 'Cloud Computing');
+      await _tapText(tester, 'Close');
+      expect((await _doc(firestore, 'trainings', created.id))['isPublished'], isFalse);
+
+      await _pumpScreen(tester, firestore, home: const BrowseTrainingsScreen());
+      expect(find.text('Cloud Computing'), findsNothing);
+
+      // Still resolves by id, but takes no applications.
+      await _pumpScreen(tester, firestore, home: ProgramDetailScreen(trainingId: created.id));
+      expect(find.text('Cloud Computing'), findsOneWidget);
+      expect(find.text('Applications are closed for this programme.'), findsOneWidget);
+      expect(find.text('Apply Now'), findsNothing);
+
+      await _pumpScreen(tester, firestore, home: ApplicationFormScreen(trainingId: created.id));
+      expect(find.text('Applications closed'), findsOneWidget);
+
+      // Reopen restores it everywhere.
+      await _pumpScreen(tester, firestore);
+      await _tapText(tester, 'Cloud Computing');
+      await _tapText(tester, 'Reopen');
+
+      await _pumpScreen(tester, firestore, home: const BrowseTrainingsScreen());
+      expect(find.text('Cloud Computing'), findsOneWidget);
+      await _pumpScreen(tester, firestore, home: ProgramDetailScreen(trainingId: created.id));
+      expect(find.text('Apply Now'), findsOneWidget);
     });
 
-    testWidgets('editing a program updates it in place, without creating another', (
+    testWidgets('"Publish immediately" off creates a closed programme', (tester) async {
+      await _bigSurface(tester);
+      await _pumpScreen(tester, firestore);
+
+      await tester.tap(find.byType(FloatingActionButton));
+      await _settle(tester);
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'Draft Track');
+      await tester.enterText(fields.at(1), '4');
+      await tester.enterText(fields.at(2), 'Not ready yet.');
+      await tester.tap(find.byKey(const ValueKey('category')));
+      await _settle(tester);
+      await _tapText(tester, 'Other…');
+      await tester.enterText(find.byType(TextFormField).at(1), 'Design');
+      await _settle(tester);
+      await _tapText(tester, 'Publish immediately');
+      await _tapText(tester, 'Create programme');
+
+      final trainings = await firestore.collection('trainings').get();
+      final created = trainings.docs.firstWhere((d) => d.data()['title'] == 'Draft Track');
+      expect(created.data()['isPublished'], isFalse);
+      expect(created.data()['category'], 'Design');
+
+      await _pumpScreen(tester, firestore, home: const BrowseTrainingsScreen());
+      expect(find.text('Draft Track'), findsNothing);
+    });
+
+    testWidgets('reordering modules persists the new order and Program Detail shows it', (
       tester,
     ) async {
-      await tester.binding.setSurfaceSize(const Size(600, 1600));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-
+      await _bigSurface(tester);
       final store = FakeFirebaseFirestore();
       await _seedTraining(
         store,
-        id: 'training-only',
-        title: 'Original Title',
-        category: 'Original',
-        durationWeeks: 8,
+        id: 't-web',
+        title: 'Web Basics',
+        category: 'Web Development',
+        curriculum: [
+          {'order': 1, 'title': 'Alpha module', 'description': null},
+          {'order': 2, 'title': 'Beta module', 'description': 'B'},
+          {'order': 3, 'title': 'Gamma module', 'description': null},
+        ],
       );
       await _pumpScreen(tester, store);
 
+      await _tapText(tester, 'Web Basics');
       await _tapText(tester, 'Edit');
-      expect(find.text('Edit Program'), findsOneWidget);
-      // Prefilled from the existing program.
-      expect(find.text('Original Title'), findsWidgets);
+      expect(find.text('Edit Programme'), findsOneWidget);
 
-      await tester.enterText(find.byType(TextFormField).at(0), 'Renamed Title');
+      // Move Gamma (3rd) to the top: up, then up again.
+      for (final index in [2, 1]) {
+        final moveUp = find.byTooltip('Move up').at(index);
+        await tester.ensureVisible(moveUp);
+        await tester.pump();
+        await tester.tap(moveUp);
+        await _settle(tester);
+      }
+      expect(find.textContaining('re-links them'), findsOneWidget);
+
+      await _tapText(tester, 'Save changes');
+
+      final curriculum = (await _doc(store, 'trainings', 't-web'))['curriculum'] as List;
+      expect(curriculum, [
+        {'order': 1, 'title': 'Gamma module', 'description': null},
+        {'order': 2, 'title': 'Alpha module', 'description': null},
+        {'order': 3, 'title': 'Beta module', 'description': 'B'},
+      ]);
+
+      await _pumpScreen(tester, store, home: const ProgramDetailScreen(trainingId: 't-web'));
+      final gamma = tester.getTopLeft(find.text('Gamma module')).dy;
+      final alpha = tester.getTopLeft(find.text('Alpha module')).dy;
+      final beta = tester.getTopLeft(find.text('Beta module')).dy;
+      expect(gamma, lessThan(alpha));
+      expect(alpha, lessThan(beta));
+    });
+
+    testWidgets('editing renames in place and keeps id, publish state and createdAt', (
+      tester,
+    ) async {
+      await _bigSurface(tester);
+      await _pumpScreen(tester, firestore);
+      final before = await _doc(firestore, 'trainings', 'training-data');
+
+      await _tapText(tester, 'Data Analysis');
+      await _tapText(tester, 'Edit');
+      expect(find.text('Data Analysis'), findsWidgets); // prefilled
+      await tester.enterText(find.byType(TextFormField).at(0), 'Data Science');
       await _settle(tester);
       await _tapText(tester, 'Save changes');
 
-      final trainings = await store.collection('trainings').get();
-      expect(trainings.docs, hasLength(1));
-      expect(trainings.docs.single.data()['title'], 'Renamed Title');
+      final trainings = await firestore.collection('trainings').get();
+      expect(trainings.docs, hasLength(2));
+      final after = await _doc(firestore, 'trainings', 'training-data');
+      expect(after['title'], 'Data Science');
+      expect(after['isPublished'], before['isPublished']);
+      expect(after['createdAt'], before['createdAt']);
+      expect(find.text('Data Science'), findsOneWidget);
     });
 
-    testWidgets('a validation error blocks saving an incomplete program', (
-      tester,
-    ) async {
-      await tester.binding.setSurfaceSize(const Size(600, 1600));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+    testWidgets('validation blocks an incomplete programme', (tester) async {
+      await _bigSurface(tester);
+      await _pumpScreen(tester, firestore);
 
-      final store = FakeFirebaseFirestore();
-      await _pumpScreen(tester, store);
-
-      await _tapText(tester, 'New');
-      await _tapText(tester, 'Create program');
+      await tester.tap(find.byType(FloatingActionButton));
+      await _settle(tester);
+      await _tapText(tester, 'Add module');
+      await _tapText(tester, 'Create programme');
 
       expect(find.text('Title is required'), findsOneWidget);
+      expect(find.text('Category is required'), findsOneWidget);
       expect(find.text('Enter a valid number of weeks'), findsOneWidget);
       expect(find.text('Description is required'), findsOneWidget);
+      expect(find.text('Module title is required'), findsOneWidget);
 
-      final trainings = await store.collection('trainings').get();
-      expect(trainings.docs, isEmpty);
+      final trainings = await firestore.collection('trainings').get();
+      expect(trainings.docs, hasLength(2));
+    });
+
+    testWidgets('a failed save keeps the form contents', (tester) async {
+      await _bigSurface(tester);
+      await _pumpScreen(
+        tester,
+        firestore,
+        trainingRepository: _FailingTrainingRepository(firestore),
+      );
+
+      await tester.tap(find.byType(FloatingActionButton));
+      await _settle(tester);
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'Unsaved Track');
+      await tester.enterText(fields.at(1), '5');
+      await tester.enterText(fields.at(2), 'Should survive.');
+      await tester.tap(find.byKey(const ValueKey('category')));
+      await _settle(tester);
+      await _tapText(tester, 'Data');
+      await _tapText(tester, 'Create programme');
+
+      expect(find.text("Couldn't save this programme. Please try again."), findsOneWidget);
+      expect(find.text('New Programme'), findsOneWidget);
+      expect(find.text('Unsaved Track'), findsOneWidget);
+      expect(find.text('Should survive.'), findsOneWidget);
     });
   });
 }

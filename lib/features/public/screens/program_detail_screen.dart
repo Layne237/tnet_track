@@ -192,10 +192,18 @@ class _ProgramDetailBody extends StatelessWidget {
             ),
             child: SafeArea(
               top: false,
-              child: PrimaryButton(
-                label: 'Apply Now',
-                onPressed: () => context.push(AppRoutes.applicationFormPath(training.id)),
-              ),
+              // A closed programme still resolves by id (old links, history)
+              // but no longer takes applications.
+              child: training.isPublished
+                  ? PrimaryButton(
+                      label: 'Apply Now',
+                      onPressed: () => context.push(AppRoutes.applicationFormPath(training.id)),
+                    )
+                  : Text(
+                      'Applications are closed for this programme.',
+                      textAlign: TextAlign.center,
+                      style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textSecondary),
+                    ),
             ),
           ),
         ),

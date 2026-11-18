@@ -6,9 +6,10 @@ import '../../data/models/training_model.dart';
 import 'analytics_calculator.dart';
 
 /// A [TrainingModel] paired with the institution-wide numbers the admin's
-/// Program Management screen (Screen 28) shows on each program card:
-/// how many students are/were enrolled across its cohorts, its all-time
-/// completion tally, and the trainer it's most associated with.
+/// Program Management screen (Screen 28) shows for each programme: how many
+/// cohorts it has run (and how many are still active/upcoming), how many
+/// students have ever enrolled in it, its all-time completion tally, and the
+/// trainer it's most associated with.
 ///
 /// None of this is stored on the training document itself — it's derived
 /// from that training's cohorts (and their trainers/grades), so a program
@@ -16,6 +17,8 @@ import 'analytics_calculator.dart';
 class ProgramSummary {
   const ProgramSummary({
     required this.training,
+    required this.cohortCount,
+    required this.liveCohortCount,
     required this.enrolledCount,
     required this.completion,
     this.leadTrainer,
@@ -23,8 +26,16 @@ class ProgramSummary {
 
   final TrainingModel training;
 
-  /// Distinct students across every cohort of this training (a student who
-  /// repeated a cohort still counts once), not a sum of cohort sizes.
+  /// Every cohort ever scheduled for this training, whatever its status.
+  final int cohortCount;
+
+  /// Cohorts of this training that are [CohortStatus.active] or
+  /// [CohortStatus.upcoming] — the ones the close-programme confirmation
+  /// reassures the admin are left untouched.
+  final int liveCohortCount;
+
+  /// Students ever enrolled in this training: those whose
+  /// [StudentModel.enrolledTracks] contains its id. Each student counts once.
   final int enrolledCount;
 
   /// All-time completion tally across this training's completed cohorts —
@@ -64,10 +75,16 @@ List<ProgramSummary> buildProgramSummaries({
   for (final training in trainings) {
     final programCohorts = cohortsByTraining[training.id] ?? const <CohortModel>[];
 
-    final enrolled = <String>{};
-    for (final cohort in programCohorts) {
-      enrolled.addAll(cohort.studentIds);
-    }
+    final enrolledCount = students
+        .where((s) => s.enrolledTracks.contains(training.id))
+        .length;
+    final liveCohortCount = programCohorts
+        .where(
+          (c) =>
+              c.status == CohortStatus.active ||
+              c.status == CohortStatus.upcoming,
+        )
+        .length;
 
     final completion = programCohorts
         .map(
@@ -99,7 +116,9 @@ List<ProgramSummary> buildProgramSummaries({
     summaries.add(
       ProgramSummary(
         training: training,
-        enrolledCount: enrolled.length,
+        cohortCount: programCohorts.length,
+        liveCohortCount: liveCohortCount,
+        enrolledCount: enrolledCount,
         completion: completion,
         leadTrainer: leadTrainer,
       ),
@@ -111,4 +130,55 @@ List<ProgramSummary> buildProgramSummaries({
         a.training.title.toLowerCase().compareTo(b.training.title.toLowerCase()),
   );
   return summaries;
+}
+
+/// The All / Open / Closed chips on the Program Management screen.
+enum ProgramStatusFilter { all, open, closed }
+
+/// Narrows [summaries] to those whose title contains [query]
+/// (case-insensitive, trimmed) and whose open/closed state matches [filter].
+/// Order is preserved.
+List<ProgramSummary> filterProgramSummaries(
+  List<ProgramSummary> summaries, {
+  String query = '',
+  ProgramStatusFilter filter = ProgramStatusFilter.all,
+}) {
+  final needle = query.trim().toLowerCase();
+  return summaries.where((s) {
+    final matchesFilter = switch (filter) {
+      ProgramStatusFilter.all => true,
+      ProgramStatusFilter.open => s.isOpen,
+      ProgramStatusFilter.closed => !s.isOpen,
+    };
+    if (!matchesFilter) return false;
+    return needle.isEmpty || s.training.title.toLowerCase().contains(needle);
+  }).toList();
+}
+
+/// Splits a prerequisites field on commas and/or new lines into a clean
+/// list, dropping blanks.
+List<String> parsePrerequisites(String raw) {
+  return raw
+      .split(RegExp('[,\n]'))
+      .map((p) => p.trim())
+      .where((p) => p.isNotEmpty)
+      .toList();
+}
+
+/// Turns the editor's ordered (title, description) rows into curriculum
+/// entries numbered 1..n in list order, so [TrainingModuleItem.order] always
+/// matches the on-screen position after adds, removals and reorders.
+List<TrainingModuleItem> buildCurriculum(
+  List<({String title, String description})> rows,
+) {
+  return [
+    for (var i = 0; i < rows.length; i++)
+      TrainingModuleItem(
+        order: i + 1,
+        title: rows[i].title.trim(),
+        description: rows[i].description.trim().isEmpty
+            ? null
+            : rows[i].description.trim(),
+      ),
+  ];
 }

@@ -172,6 +172,17 @@ class _ApplicationFormScreenState extends ConsumerState<ApplicationFormScreen> {
                 onAction: () => context.pop(),
               );
             }
+            if (!training.isPublished) {
+              // Closed programmes are hidden from Browse; this catches deep
+              // links and a programme closed while the form was open.
+              return EmptyState(
+                icon: Icons.lock_outline,
+                title: 'Applications closed',
+                message: "${training.title} isn't accepting applications right now.",
+                actionLabel: 'Go back',
+                onAction: () => context.pop(),
+              );
+            }
             return _buildForm(training);
           },
           loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),

@@ -58,6 +58,11 @@ class FirestoreService<T> {
     return snap.docs.map((d) => d.data()).toList();
   }
 
+  /// A fresh Firestore auto-id for this collection, without writing
+  /// anything — for callers that need the id up front (e.g. to embed it in
+  /// the model) and then `set` the document themselves.
+  String newId() => _collection.doc().id;
+
   Future<DocumentReference<T>> add(T value) {
     return _collection.add(value);
   }

@@ -27,9 +27,16 @@ class TrainingRepository {
     );
   }
 
+  /// A collision-free auto-id for a new training (never derived from the
+  /// title, so two programmes with the same name can't overwrite each other).
+  String newId() => _service.newId();
+
   Future<void> create(String id, TrainingModel training) => _service.set(id, training);
 
   Future<void> update(String id, Map<String, dynamic> data) => _service.update(id, data);
 
+  /// Deliberately kept off every UI path: cohorts, students, certificates and
+  /// grades reference trainings by id, so programmes are closed
+  /// (`isPublished = false`), never deleted.
   Future<void> delete(String id) => _service.delete(id);
 }
