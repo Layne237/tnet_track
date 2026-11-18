@@ -810,6 +810,68 @@ class MockBackend {
     ];
     var historicalStudentSeq = 0;
 
+    // --- Demo data for Screen 30 (Alumni Wall): six graduates (all passing
+    // students, so analytics are unchanged — grades decide completion, and
+    // "alumni" counts as a pass just like "completed") become alumni with a
+    // mix of wall states across all three tracks. Sandrine (the demo alumni
+    // account) is left exactly as she was: no consent recorded → not on wall.
+    //   0  Frontend  2023  opted in, visible,  testimonial
+    //   11 Frontend  2024  NOT opted in,       testimonial
+    //   6  Data      2023  opted in, HIDDEN,   testimonial
+    //   21 Data      2025  NOT opted in,       no testimonial
+    //   16 Marketing 2024  opted in, visible,  no testimonial
+    //   27 Marketing 2025  opted in, visible,  testimonial
+    const demoAlumni = <int, Map<String, dynamic>>{
+      0: {
+        'showOnAlumniWall': true,
+        'wallHiddenByAdmin': false,
+        'isEmployed': true,
+        'employer': 'Orange Cameroun',
+        'testimonial':
+            'THE NET took me from zero code to shipping a real product. My '
+            'first job came three weeks after the demo day.',
+      },
+      11: {
+        'showOnAlumniWall': false,
+        'wallHiddenByAdmin': false,
+        'isEmployed': true,
+        'employer': 'Freelance web developer',
+        'testimonial': 'Great trainers and a real community.',
+      },
+      6: {
+        'showOnAlumniWall': true,
+        'wallHiddenByAdmin': true,
+        'isEmployed': true,
+        'employer': 'MTN Cameroon',
+        'testimonial':
+            'The SQL and dashboards module is exactly what I use every day '
+            'now. Call me for an internship!! +237 6xx',
+      },
+      21: {
+        'showOnAlumniWall': false,
+        'wallHiddenByAdmin': false,
+        'isEmployed': false,
+        'employer': null,
+        'testimonial': null,
+      },
+      16: {
+        'showOnAlumniWall': true,
+        'wallHiddenByAdmin': false,
+        'isEmployed': true,
+        'employer': 'Jumia',
+        'testimonial': null,
+      },
+      27: {
+        'showOnAlumniWall': true,
+        'wallHiddenByAdmin': false,
+        'isEmployed': true,
+        'employer': 'Agence Kwatt Digital',
+        'testimonial':
+            'I learned to run campaigns with real budgets, not just theory. '
+            'Merci THE NET!',
+      },
+    };
+
     for (final cohort in historicalCohorts) {
       final totalStudents = cohort.passed + cohort.failed;
       final startDate = DateTime(cohort.year, 6, 1);
@@ -843,6 +905,11 @@ class MockBackend {
               'isEmployed': null,
               'employer': null,
               'createdAt': Timestamp.fromDate(startDate),
+              // Screen 30 demo alumni (see `demoAlumni` above).
+              if (demoAlumni.containsKey(seq)) ...{
+                'status': 'alumni',
+                ...demoAlumni[seq]!,
+              },
             });
 
         await firestore

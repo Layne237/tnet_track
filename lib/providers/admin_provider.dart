@@ -6,6 +6,7 @@ import '../data/models/trainer_model.dart';
 import '../data/models/user_account_model.dart';
 import '../data/repositories/user_account_repository.dart';
 import '../features/admin/account_provisioning_service.dart';
+import '../features/admin/alumni_wall.dart';
 import '../features/admin/analytics_calculator.dart';
 import '../features/admin/program_summary.dart';
 import '../shared/models/user_role.dart';
@@ -325,3 +326,28 @@ final cohortBreakdownProvider =
         ),
       );
     });
+
+// ---------------------------------------------------------------------------
+// Alumni Wall (Screen 30)
+// ---------------------------------------------------------------------------
+
+/// Every alumnus with their wall state and most recent track, for the admin
+/// moderation grid.
+final alumniWallEntriesProvider = Provider<AsyncValue<List<AlumniWallEntry>>>((ref) {
+  return _combine2(
+    ref.watch(studentRegistryProvider),
+    ref.watch(allCohortsProvider),
+    (s, c) => buildAlumniWallEntries(students: s, cohorts: c),
+  );
+});
+
+/// The public-wall visibility rule as a single provider
+/// (`showOnAlumniWall && !wallHiddenByAdmin`, alumni only). No public wall
+/// screen exists yet in the 32-screen design; a future one must read this.
+final visibleAlumniProvider = StreamProvider<List<StudentModel>>((ref) {
+  return ref.watch(studentRepositoryProvider).watchAlumniWall().map(visibleAlumni);
+});
+
+final alumniWallModerationProvider = Provider<AlumniWallModeration>((ref) {
+  return AlumniWallModeration(ref.watch(studentRepositoryProvider));
+});

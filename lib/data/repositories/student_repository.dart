@@ -26,6 +26,18 @@ class StudentRepository {
     );
   }
 
+  /// Alumni who may appear on the public wall, queried server-side so a
+  /// public screen never downloads every student. Callers still apply
+  /// [StudentModel.isVisibleOnAlumniWall] (see `visibleAlumni`).
+  Stream<List<StudentModel>> watchAlumniWall() {
+    return _service.watchWhere(
+      (ref) => ref
+          .where('status', isEqualTo: EnrollmentStatus.alumni.name)
+          .where('showOnAlumniWall', isEqualTo: true)
+          .where('wallHiddenByAdmin', isEqualTo: false),
+    );
+  }
+
   Future<void> create(String id, StudentModel student) => _service.set(id, student);
 
   Future<void> update(String id, Map<String, dynamic> data) => _service.update(id, data);

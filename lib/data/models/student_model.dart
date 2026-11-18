@@ -37,6 +37,11 @@ class StudentModel {
     this.highestEducation,
     this.isEmployed,
     this.employer,
+    this.testimonial,
+    this.showOnAlumniWall = false,
+    this.wallHiddenByAdmin = false,
+    this.wallEditedByAdminAt,
+    this.wallEditedByAdminUid,
     required this.createdAt,
   });
 
@@ -61,6 +66,27 @@ class StudentModel {
   final bool? isEmployed;
   final String? employer;
 
+  /// The alumnus's own words for the alumni wall (max 300 characters, set
+  /// from their Profile screen).
+  final String? testimonial;
+
+  /// The alumnus's own consent to appear on the public alumni wall. Only they
+  /// set it (Profile screen); a missing value means **not** consented.
+  final bool showOnAlumniWall;
+
+  /// Admin moderation: hides a consenting alumnus from the public wall
+  /// without touching their own [showOnAlumniWall] choice.
+  final bool wallHiddenByAdmin;
+
+  /// Lightweight audit of the last admin correction to wall display fields.
+  final DateTime? wallEditedByAdminAt;
+  final String? wallEditedByAdminUid;
+
+  /// The single public-wall visibility rule: an alumnus who opted in and
+  /// hasn't been hidden by an admin.
+  bool get isVisibleOnAlumniWall =>
+      status == EnrollmentStatus.alumni && showOnAlumniWall && !wallHiddenByAdmin;
+
   final DateTime createdAt;
 
   factory StudentModel.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
@@ -80,6 +106,11 @@ class StudentModel {
       highestEducation: data['highestEducation'] as String?,
       isEmployed: data['isEmployed'] as bool?,
       employer: data['employer'] as String?,
+      testimonial: data['testimonial'] as String?,
+      showOnAlumniWall: data['showOnAlumniWall'] as bool? ?? false,
+      wallHiddenByAdmin: data['wallHiddenByAdmin'] as bool? ?? false,
+      wallEditedByAdminAt: (data['wallEditedByAdminAt'] as Timestamp?)?.toDate(),
+      wallEditedByAdminUid: data['wallEditedByAdminUid'] as String?,
       createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
     );
   }
@@ -99,6 +130,12 @@ class StudentModel {
       'highestEducation': highestEducation,
       'isEmployed': isEmployed,
       'employer': employer,
+      'testimonial': testimonial,
+      'showOnAlumniWall': showOnAlumniWall,
+      'wallHiddenByAdmin': wallHiddenByAdmin,
+      'wallEditedByAdminAt':
+          wallEditedByAdminAt == null ? null : Timestamp.fromDate(wallEditedByAdminAt!),
+      'wallEditedByAdminUid': wallEditedByAdminUid,
       'createdAt': Timestamp.fromDate(createdAt),
     };
   }
@@ -117,6 +154,11 @@ class StudentModel {
     String? highestEducation,
     bool? isEmployed,
     String? employer,
+    String? testimonial,
+    bool? showOnAlumniWall,
+    bool? wallHiddenByAdmin,
+    DateTime? wallEditedByAdminAt,
+    String? wallEditedByAdminUid,
   }) {
     return StudentModel(
       id: id,
@@ -133,6 +175,11 @@ class StudentModel {
       highestEducation: highestEducation ?? this.highestEducation,
       isEmployed: isEmployed ?? this.isEmployed,
       employer: employer ?? this.employer,
+      testimonial: testimonial ?? this.testimonial,
+      showOnAlumniWall: showOnAlumniWall ?? this.showOnAlumniWall,
+      wallHiddenByAdmin: wallHiddenByAdmin ?? this.wallHiddenByAdmin,
+      wallEditedByAdminAt: wallEditedByAdminAt ?? this.wallEditedByAdminAt,
+      wallEditedByAdminUid: wallEditedByAdminUid ?? this.wallEditedByAdminUid,
       createdAt: createdAt,
     );
   }

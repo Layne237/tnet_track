@@ -164,6 +164,12 @@ class _ProfileBody extends StatelessWidget {
             ],
           ),
         ),
+        if (student.status == EnrollmentStatus.alumni) ...[
+          const SizedBox(height: AppSpacing.lg),
+          Text('Alumni Wall', style: AppTextStyles.titleMedium),
+          const SizedBox(height: AppSpacing.sm),
+          _AlumniWallCard(student: student),
+        ],
         const SizedBox(height: AppSpacing.lg),
         Text('My Training History', style: AppTextStyles.titleMedium),
         const SizedBox(height: AppSpacing.sm),
@@ -213,6 +219,41 @@ class _InfoRow extends StatelessWidget {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The alumnus's own alumni-wall choice and testimonial. Says plainly when
+/// THE NET has hidden a consenting alumnus, so the choice isn't silently
+/// overridden from their point of view.
+class _AlumniWallCard extends StatelessWidget {
+  const _AlumniWallCard({required this.student});
+
+  final StudentModel student;
+
+  @override
+  Widget build(BuildContext context) {
+    final String statusText;
+    if (!student.showOnAlumniWall) {
+      statusText = "You're not on the alumni wall. Turn it on from Edit Profile.";
+    } else if (student.wallHiddenByAdmin) {
+      statusText = "You've opted in, but THE NET has hidden your card for now.";
+    } else {
+      statusText = "You're shown on the alumni wall.";
+    }
+    final testimonial = student.testimonial;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(statusText, style: AppTextStyles.bodyMedium),
+          if (testimonial != null && testimonial.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text('Your testimonial', style: AppTextStyles.bodySmall),
+            Text('“$testimonial”', style: AppTextStyles.bodyMedium.copyWith(fontStyle: FontStyle.italic)),
+          ],
         ],
       ),
     );
@@ -274,6 +315,10 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
   late final _genderController = TextEditingController(text: widget.student.gender ?? '');
   late final _highestEducationController = TextEditingController(text: widget.student.highestEducation ?? '');
   late final _employerController = TextEditingController(text: widget.student.employer ?? '');
+  late final _testimonialController = TextEditingController(text: widget.student.testimonial ?? '');
+  late bool _showOnAlumniWall = widget.student.showOnAlumniWall;
+
+  bool get _isAlumni => widget.student.status == EnrollmentStatus.alumni;
 
   late DateTime? _dateOfBirth = widget.student.dateOfBirth;
   late bool _isEmployed = widget.student.isEmployed ?? false;
@@ -287,6 +332,7 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
     _genderController.dispose();
     _highestEducationController.dispose();
     _employerController.dispose();
+    _testimonialController.dispose();
     super.dispose();
   }
 
@@ -318,6 +364,12 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
       'highestEducation': _highestEducationController.text.trim().isEmpty ? null : _highestEducationController.text.trim(),
       'isEmployed': _isEmployed,
       'employer': _isEmployed && employer.isNotEmpty ? employer : null,
+      // Consent and testimonial are the alumnus's own; wallHiddenByAdmin is
+      // never written from here.
+      if (_isAlumni) ...{
+        'showOnAlumniWall': _showOnAlumniWall,
+        'testimonial': _testimonialController.text.trim().isEmpty ? null : _testimonialController.text.trim(),
+      },
     };
 
     try {
@@ -397,6 +449,31 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
                     TextFormField(
                       controller: _employerController,
                       decoration: const InputDecoration(labelText: 'Employer'),
+                    ),
+                  ],
+                  if (_isAlumni) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: _showOnAlumniWall,
+                      activeThumbColor: AppColors.primary,
+                      title: Text('Show me on the alumni wall', style: AppTextStyles.bodyMedium),
+                      subtitle: Text(
+                        'Your photo, name, track, job and testimonial.',
+                        style: AppTextStyles.bodySmall,
+                      ),
+                      onChanged: (value) => setState(() => _showOnAlumniWall = value),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    TextFormField(
+                      controller: _testimonialController,
+                      maxLength: 300,
+                      minLines: 2,
+                      maxLines: 5,
+                      decoration: const InputDecoration(
+                        labelText: 'Your testimonial',
+                        alignLabelWithHint: true,
+                      ),
                     ),
                   ],
                   if (_errorMessage != null) ...[
