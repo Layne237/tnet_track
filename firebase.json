@@ -1,1 +1,30 @@
-{"firestore":{"indexes":"firestore.indexes.json"},"flutter":{"platforms":{"dart":{"lib/firebase_options.dart":{"projectId":"tnet-track","configurations":{"web":"1:368489294314:web:e8ad1b8c7a8592eb822a93"}}}}}}
+{
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "storage": {
+    "rules": "storage.rules"
+  },
+  "emulators": {
+    "firestore": {
+      "port": 8080
+    },
+    "ui": {
+      "enabled": false
+    },
+    "singleProjectMode": true
+  },
+  "flutter": {
+    "platforms": {
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "tnet-track",
+          "configurations": {
+            "web": "1:368489294314:web:e8ad1b8c7a8592eb822a93"
+          }
+        }
+      }
+    }
+  }
+}

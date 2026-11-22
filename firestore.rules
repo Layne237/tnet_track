@@ -1,0 +1,263 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function myUid() {
+      return request.auth.uid;
+    }
+
+    function userDoc(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function accountExists(uid) {
+      return signedIn() && exists(userDoc(uid));
+    }
+
+    function roleOf(uid) {
+      return accountExists(uid) ? get(userDoc(uid)).data.role : null;
+    }
+
+    function role() {
+      return roleOf(myUid());
+    }
+
+    function hasRole(r) {
+      return role() == r;
+    }
+
+    function activeAccount() {
+      return accountExists(myUid()) && get(userDoc(myUid())).data.get('isActive', true) != false;
+    }
+
+    function isAdmin() {
+      return hasRole('superAdmin');
+    }
+
+    function isStaff() {
+      return hasRole('staff') || isAdmin();
+    }
+
+    function isTrainer() {
+      return hasRole('trainer');
+    }
+
+    function isLearner() {
+      return hasRole('student') || hasRole('alumni');
+    }
+
+    function onlyKeys(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    function validRole(r) {
+      return r in ['student', 'alumni', 'trainer', 'staff', 'superAdmin'];
+    }
+
+    function cohortDoc(id) {
+      return /databases/$(database)/documents/cohorts/$(id);
+    }
+
+    function studentDoc(id) {
+      return /databases/$(database)/documents/students/$(id);
+    }
+
+    function teachesCohort(id) {
+      return signedIn() && exists(cohortDoc(id)) && get(cohortDoc(id)).data.trainerIds.hasAny([myUid()]);
+    }
+
+    function inCohort(id) {
+      return signedIn() && exists(cohortDoc(id)) && get(cohortDoc(id)).data.studentIds.hasAny([myUid()]);
+    }
+
+    function teachesStudent(studentId) {
+      return isTrainer() && exists(studentDoc(studentId))
+        && teachesCohort(get(studentDoc(studentId)).data.currentCohortId);
+    }
+
+    function enrolledIn(trainingId) {
+      return signedIn() && exists(studentDoc(myUid()))
+        && get(studentDoc(myUid())).data.enrolledTracks.hasAny([trainingId]);
+    }
+
+    match /users/{userId} {
+      allow get: if signedIn() && (myUid() == userId || (activeAccount() && (isStaff() || isTrainer())));
+      allow list: if activeAccount() && (isStaff() || isTrainer());
+      allow create: if
+        (isAdmin()
+          && validRole(request.resource.data.role)
+          && request.resource.data.keys().hasOnly(['email', 'fullName', 'phone', 'role', 'isActive', 'createdAt'])
+          && request.resource.data.keys().hasAll(['email', 'fullName', 'phone', 'role'])) ||
+        (signedIn()
+          && myUid() == userId
+          && !exists(userDoc(userId))
+          && request.resource.data.keys().hasOnly(['email', 'fullName', 'phone', 'role', 'createdAt'])
+          && request.resource.data.keys().hasAll(['email', 'fullName', 'role'])
+          && request.resource.data.role == 'student'
+          && request.resource.data.email == request.auth.token.email);
+      allow update: if
+        (myUid() == userId && activeAccount()
+          && onlyKeys(['fullName', 'phone', 'photoUrl', 'notificationPrefs'])) ||
+        (isAdmin()
+          && onlyKeys(['fullName', 'phone', 'role', 'isActive', 'notificationPrefs'])
+          && validRole(request.resource.data.role));
+      allow delete: if isAdmin();
+    }
+
+    match /trainings/{trainingId} {
+      allow get, list: if resource.data.isPublished == true
+        || (activeAccount() && (isStaff() || isTrainer() || isLearner()));
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /applications/{applicationId} {
+      allow create: if
+        request.resource.data.keys().hasOnly([
+          'referenceCode', 'applicantName', 'email', 'phone', 'trainingId',
+          'preferredCohortId', 'status', 'gender', 'dateOfBirth', 'city',
+          'highestEducation', 'motivationNote', 'reviewedByStaffId',
+          'reviewedAt', 'submittedAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'referenceCode', 'applicantName', 'email', 'trainingId', 'status', 'submittedAt'
+        ])
+        && request.resource.data.status == 'submitted'
+        && request.resource.data.referenceCode is string
+        && request.resource.data.referenceCode.size() >= 8
+        && request.resource.data.referenceCode.size() <= 32
+        && request.resource.data.applicantName is string
+        && request.resource.data.applicantName.size() <= 120
+        && request.resource.data.email is string
+        && request.resource.data.email.size() <= 120
+        && request.resource.data.motivationNote.size() <= 2000;
+      allow get: if resource.data.referenceCode == applicationId || (activeAccount() && isStaff());
+      allow list: if activeAccount() && isStaff();
+      allow update: if activeAccount() && isStaff()
+        && onlyKeys(['status', 'reviewedByStaffId', 'reviewedAt']);
+      allow delete: if isAdmin();
+    }
+
+    match /cohorts/{cohortId} {
+      allow get: if activeAccount()
+        && (isStaff() || teachesCohort(cohortId) || inCohort(cohortId));
+      allow list: if activeAccount()
+        && (isStaff()
+          || (isTrainer() && resource.data.trainerIds.hasAny([myUid()]))
+          || (isLearner() && resource.data.studentIds.hasAny([myUid()])));
+      allow create: if isAdmin();
+      allow update: if
+        (activeAccount() && isStaff() && onlyKeys(['studentIds'])) || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /students/{studentId} {
+      allow get: if myUid() == studentId
+        || (activeAccount()
+          && (isStaff()
+            || (isTrainer() && teachesCohort(get(studentDoc(studentId)).data.currentCohortId))
+            || (resource.data.status == 'alumni'
+              && resource.data.showOnAlumniWall == true
+              && resource.data.wallHiddenByAdmin == false)));
+      allow list: if (activeAccount()
+          && (isStaff()
+            || (isTrainer() && teachesCohort(resource.data.currentCohortId))))
+        || (resource.data.status == 'alumni'
+          && resource.data.showOnAlumniWall == true
+          && resource.data.wallHiddenByAdmin == false);
+      allow create: if activeAccount() && isStaff();
+      allow update: if
+        (myUid() == studentId && activeAccount()
+          && onlyKeys([
+            'phone', 'city', 'gender', 'dateOfBirth', 'highestEducation',
+            'isEmployed', 'employer', 'profilePhotoUrl', 'showOnAlumniWall', 'testimonial'
+          ])) ||
+        (activeAccount() && isStaff()
+          && onlyKeys([
+            'name', 'email', 'phone', 'status', 'enrolledTracks', 'currentCohortId',
+            'gender', 'dateOfBirth', 'city', 'highestEducation', 'isEmployed', 'employer'
+          ])) ||
+        isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /attendance/{attendanceId} {
+      allow get, list: if activeAccount()
+        && (resource.data.studentId == myUid()
+          || isStaff()
+          || (isTrainer() && teachesCohort(resource.data.cohortId)));
+      allow create: if activeAccount()
+        && (isStaff()
+          || (isTrainer() && teachesCohort(request.resource.data.cohortId)
+            && request.resource.data.markedByTrainerId == myUid()));
+      allow update: if activeAccount()
+        && (isStaff()
+          || (isTrainer() && teachesCohort(resource.data.cohortId)
+            && teachesCohort(request.resource.data.cohortId)
+            && request.resource.data.markedByTrainerId == myUid()));
+      allow delete: if isAdmin();
+    }
+
+    match /grades/{gradeId} {
+      allow get, list: if activeAccount()
+        && (resource.data.studentId == myUid()
+          || isStaff()
+          || (isTrainer() && teachesCohort(resource.data.cohortId)));
+      allow create: if activeAccount()
+        && (isStaff()
+          || (isTrainer() && teachesCohort(request.resource.data.cohortId)
+            && request.resource.data.evaluatedByTrainerId == myUid()));
+      allow update: if activeAccount()
+        && (isStaff()
+          || (isTrainer() && teachesCohort(resource.data.cohortId)
+            && teachesCohort(request.resource.data.cohortId)
+            && request.resource.data.evaluatedByTrainerId == myUid()));
+      allow delete: if isAdmin();
+    }
+
+    match /certificates/{certificateId} {
+      allow get, list: if activeAccount()
+        && (resource.data.studentId == myUid() || isStaff() || teachesStudent(resource.data.studentId));
+      allow create: if activeAccount()
+        && (isAdmin()
+          || (isTrainer() && teachesCohort(request.resource.data.cohortId)));
+      allow update: if activeAccount()
+        && (isAdmin()
+          || (isTrainer() && teachesCohort(resource.data.cohortId)
+            && onlyKeys(['isUnlocked', 'dateIssued', 'certificateNumber'])));
+      allow delete: if isAdmin();
+    }
+
+    match /counters/{year} {
+      allow read, write: if activeAccount() && (isTrainer() || isAdmin());
+    }
+
+    match /trainers/{trainerId} {
+      allow read: if activeAccount();
+      allow create: if isAdmin();
+      allow update: if isAdmin()
+        || (activeAccount() && myUid() == trainerId
+          && onlyKeys(['name', 'phone', 'bio', 'profilePhotoUrl', 'specializations', 'isLeadTrainer']));
+      allow delete: if isAdmin();
+    }
+
+    match /announcements/{announcementId} {
+      allow read: if activeAccount();
+      allow create, update, delete: if activeAccount() && isStaff();
+    }
+
+    match /materials/{materialId} {
+      allow read: if activeAccount()
+        && (isStaff() || isTrainer() || enrolledIn(resource.data.trainingId));
+      allow create: if activeAccount()
+        && (isStaff()
+          || (isTrainer() && request.resource.data.uploadedByTrainerId == myUid()));
+      allow update, delete: if activeAccount()
+        && (isStaff()
+          || (isTrainer() && resource.data.uploadedByTrainerId == myUid()));
+    }
+  }
+}
