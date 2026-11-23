@@ -69,11 +69,12 @@ just includes the stock `flutter_lints` rule set with no overrides.
 **Backend switch: mock by default, real Firebase on request.** One compile-time flag,
 `kUseFirebase` (`bool.fromEnvironment('USE_FIREBASE')`, default `false`) in
 [lib/core/config/backend_config.dart](lib/core/config/backend_config.dart), picks the backend.
-`AppBackend.auth` / `.firestore` / `.storage` are the only place that chooses between the real
+`AppBackend.auth` / `.firestore` are the only place that chooses between the real
 SDK and `MockBackend` ([lib/core/mock/mock_backend.dart](lib/core/mock/mock_backend.dart), a
-`fake_cloud_firestore` + `firebase_auth_mocks` in-memory stand-in); every service
-(`FirestoreService`, `FirebaseAuthService`, `StorageService`, `AuthService`, account provisioning)
-falls back to them when no instance is injected. `main()` calls `AppBackend.init()`:
+`fake_cloud_firestore` + `firebase_auth_mocks` in-memory stand-in); `FirestoreService`,
+`FirebaseAuthService`, `AuthService` and account provisioning fall back to them when no instance is
+injected. `StorageService` posts material bytes to Cloudinary in Firebase mode and returns a
+`mock://storage/...` URL without network calls in mock mode. `main()` calls `AppBackend.init()`:
 - **Mock (default — `flutter run`, `flutter test`, the Vercel build):** Firebase is never
   initialised; the mock is seeded with demo data. Demo login: `student@thenet.cm` /
   `password123`; signing up fresh starts a new, unenrolled student.
@@ -98,7 +99,9 @@ falls back to them when no instance is injected. `main()` calls `AppBackend.init
   callback: it resolves the signed-in user's role from Firestore (`getUserRole`) and sends them to
   `AppRoutes.homeRouteFor(role)`. Unauthenticated users are confined to public/auth routes;
   `/student`, `/trainer`, `/staff`, `/admin` prefixes require sign-in.
-- **Backend**: Firebase — `firebase_auth` (email/password), `cloud_firestore`, `firebase_storage`.
+- **Backend**: Firebase Auth + Cloud Firestore; material files use Cloudinary's unsigned upload API
+  (`CLOUDINARY_CLOUD_NAME` defaults to `eysgijh2`, `CLOUDINARY_UPLOAD_PRESET` to `ml_default`) because
+  the project stays on the Spark plan with no Firebase Storage bucket.
   `lib/data/services/firestore_service.dart` is a generic `FirestoreService<T>` CRUD/query wrapper
   that each repository in `lib/data/repositories/` instantiates with its model's
   `fromFirestore`/`toFirestore`. Collection names are centralized in

@@ -70,7 +70,7 @@ TNET TRACK is built around a role-based access control (RBAC) architecture with 
 | Framework | Flutter |
 | State management | Riverpod |
 | Routing | go_router |
-| Backend | Firebase (Auth, Firestore, Storage) |
+| Backend | Firebase Auth + Firestore, Cloudinary for material files |
 | Charts | fl_chart |
 | Certificates | qr_flutter + PDF generation |
 | Design | Designed in Claude Design, built with Claude Code |
@@ -92,7 +92,7 @@ lib/
 ├── data/
 │   ├── models/      # Student, Trainer, Cohort, Training, Attendance, Certificate, Application
 │   ├── repositories/
-│   └── services/    # Firebase Auth, Firestore, Storage
+│   └── services/    # Firebase Auth, Firestore, Cloudinary uploads
 └── providers/       # Riverpod providers
 ```
 
@@ -131,7 +131,7 @@ flutter run
 
 1. Create a project at [console.firebase.google.com](https://console.firebase.google.com)
 2. Enable **Authentication** (Email/Password)
-3. Enable **Cloud Firestore** and **Storage**
+3. Enable **Cloud Firestore** (Storage is not used; materials upload to Cloudinary)
 4. Download config files:
    - Android: `google-services.json` → `android/app/`
    - iOS: `GoogleService-Info.plist` → `ios/Runner/`

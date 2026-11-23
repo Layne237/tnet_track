@@ -62,4 +62,14 @@ class Validators {
     }
     return null;
   }
+
+  static String? url(String? value) {
+    final requiredError = required(value, fieldName: 'Link');
+    if (requiredError != null) return requiredError;
+    final uri = Uri.tryParse(value!.trim());
+    if (uri == null || !uri.hasScheme || uri.scheme != 'https' || uri.host.isEmpty) {
+      return 'Enter a valid HTTPS URL';
+    }
+    return null;
+  }
 }

@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -16,17 +17,37 @@ import '../../../providers/trainer_provider.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/primary_button.dart';
+import '../../../shared/widgets/secondary_button.dart';
+
+const int maxMaterialFileBytes = 25 * 1024 * 1024;
+
+enum _UploadMode { file, link }
+
+class PickedMaterialFile {
+  const PickedMaterialFile({required this.name, required this.size, required this.bytes});
+
+  final String name;
+  final int size;
+  final List<int> bytes;
+}
+
+typedef MaterialFilePicker = Future<PickedMaterialFile?> Function();
+
+final materialFilePickerProvider = Provider<MaterialFilePicker>((ref) => () async {
+      final file = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: const ['pdf', 'docx', 'zip', 'pptx', 'png', 'jpg', 'jpeg'],
+      );
+      if (file == null) return null;
+      final bytes = await file.readAsBytes();
+      final size = file.lengthSync() ?? await file.length() ?? bytes.length;
+      return PickedMaterialFile(name: file.name, size: size, bytes: bytes);
+    });
 
 /// Upload flow for training materials (slides, documents, links) shared
 /// with a cohort's students. Materials are keyed by `trainingId`, not
 /// `cohortId` — this screen is reached with a cohort id from the route, so
 /// `cohort.trainingId` is resolved first and used for every query/write.
-///
-/// No real file storage is wired up yet (the app runs on the mock backend;
-/// `StorageService` exists but throws until a real Firebase project is
-/// configured — see its own doc comment). The add-material form is a manual
-/// title/type/link entry instead of a real file picker + upload, same
-/// principle as Attendance Marking not needing one.
 class MaterialsUploadScreen extends ConsumerStatefulWidget {
   const MaterialsUploadScreen({super.key, required this.cohortId});
 
@@ -375,9 +396,11 @@ class _AddMaterialSheetState extends ConsumerState<_AddMaterialSheet> {
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
   final _fileUrlController = TextEditingController();
-  MaterialFileType _fileType = MaterialFileType.link;
+  _UploadMode _mode = _UploadMode.file;
+  PickedMaterialFile? _pickedFile;
   int? _selectedModuleOrder;
   bool _isSaving = false;
+  bool _isUploading = false;
   String? _errorMessage;
 
   @override
@@ -387,22 +410,80 @@ class _AddMaterialSheetState extends ConsumerState<_AddMaterialSheet> {
     super.dispose();
   }
 
+  static MaterialFileType _fileTypeFor(String fileName) {
+    final extension = fileName.split('.').last.toLowerCase();
+    switch (extension) {
+      case 'pdf':
+        return MaterialFileType.pdf;
+      case 'doc':
+      case 'docx':
+        return MaterialFileType.doc;
+      default:
+        return MaterialFileType.other;
+    }
+  }
+
+  static String _formatBytes(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
+  Future<void> _pickFile() async {
+    try {
+      final picked = await ref.read(materialFilePickerProvider)();
+      if (picked == null) return;
+      if (picked.size > maxMaterialFileBytes) {
+        setState(() => _errorMessage = 'Files must be 25 MB or smaller.');
+        return;
+      }
+      setState(() {
+        _pickedFile = picked;
+        _errorMessage = null;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _errorMessage = "Couldn't read that file. Please try another.");
+    }
+  }
+
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_mode == _UploadMode.file && _pickedFile == null) {
+      setState(() => _errorMessage = 'Choose a file to upload.');
+      return;
+    }
 
+    final pickedFile = _pickedFile;
     setState(() {
       _isSaving = true;
+      _isUploading = _mode == _UploadMode.file;
       _errorMessage = null;
     });
+
     try {
+      final String fileUrl;
+      final MaterialFileType fileType;
+      if (_mode == _UploadMode.link) {
+        fileUrl = _fileUrlController.text.trim();
+        fileType = MaterialFileType.link;
+      } else {
+        fileUrl = await ref.read(storageServiceProvider).uploadMaterial(
+              trainingId: widget.trainingId,
+              fileName: pickedFile!.name,
+              bytes: pickedFile.bytes,
+            );
+        fileType = _fileTypeFor(pickedFile.name);
+      }
+
       await ref.read(materialRepositoryProvider).add(
             MaterialModel(
               id: '', // ignored on write — Firestore assigns the real id.
               trainingId: widget.trainingId,
               moduleOrder: _selectedModuleOrder!, // non-null: the Form validated it.
               title: _titleController.text.trim(),
-              fileType: _fileType,
-              fileUrl: _fileUrlController.text.trim(),
+              fileType: fileType,
+              fileUrl: fileUrl,
               uploadedByTrainerId: widget.trainerId,
               uploadedAt: DateTime.now(),
             ),
@@ -410,11 +491,18 @@ class _AddMaterialSheetState extends ConsumerState<_AddMaterialSheet> {
       if (!mounted) return;
       Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Material added.')));
-    } catch (error) {
+    } catch (_) {
       if (!mounted) return;
-      setState(() => _errorMessage = "Couldn't add this material. Please try again.");
+      setState(() => _errorMessage = _mode == _UploadMode.file
+          ? "Couldn't upload this file. Please try again."
+          : "Couldn't add this material. Please try again.");
     } finally {
-      if (mounted) setState(() => _isSaving = false);
+      if (mounted) {
+        setState(() {
+          _isSaving = false;
+          _isUploading = false;
+        });
+      }
     }
   }
 
@@ -440,27 +528,77 @@ class _AddMaterialSheetState extends ConsumerState<_AddMaterialSheet> {
                     validator: (value) => Validators.required(value, fieldName: 'Title'),
                   ),
                   const SizedBox(height: AppSpacing.md),
-                  DropdownButtonFormField<MaterialFileType>(
-                    initialValue: _fileType,
-                    decoration: const InputDecoration(labelText: 'File type'),
-                    items: MaterialFileType.values
-                        .map((type) => DropdownMenuItem(value: type, child: Text(_MaterialRow._labelFor(type))))
-                        .toList(),
-                    onChanged: (type) => setState(() => _fileType = type ?? _fileType),
+                  SegmentedButton<_UploadMode>(
+                    segments: const [
+                      ButtonSegment(
+                        value: _UploadMode.file,
+                        label: Text('Upload File'),
+                        icon: Icon(Icons.upload_file),
+                      ),
+                      ButtonSegment(
+                        value: _UploadMode.link,
+                        label: Text('External Link'),
+                        icon: Icon(Icons.link),
+                      ),
+                    ],
+                    selected: {_mode},
+                    onSelectionChanged: (selection) {
+                      if (selection.isEmpty) return;
+                      setState(() {
+                        _mode = selection.first;
+                        _errorMessage = null;
+                      });
+                    },
                   ),
                   const SizedBox(height: AppSpacing.md),
-                  TextFormField(
-                    controller: _fileUrlController,
-                    decoration: const InputDecoration(labelText: 'Link (Google Drive, YouTube, etc.)'),
-                    keyboardType: TextInputType.url,
-                    // TODO: replace manual fileUrl entry with a real file
-                    // picker + upload once Firebase Storage is connected —
-                    // StorageService (lib/data/services/storage_service.dart)
-                    // exists but throws until a real project is configured,
-                    // and the mock backend has no storage equivalent to fall
-                    // back to the way FirestoreService/FirebaseAuthService do.
-                    validator: (value) => Validators.required(value, fieldName: 'Link'),
-                  ),
+                  if (_mode == _UploadMode.file) ...[
+                    SecondaryButton(
+                      label: _pickedFile == null ? 'Choose File' : 'Change File',
+                      icon: Icons.attach_file,
+                      expand: false,
+                      onPressed: _isSaving ? null : _pickFile,
+                    ),
+                    if (_pickedFile != null) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      Row(
+                        children: [
+                          const Icon(Icons.insert_drive_file_outlined, color: AppColors.primary),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _pickedFile!.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTextStyles.bodyMedium,
+                                ),
+                                Text(_formatBytes(_pickedFile!.size), style: AppTextStyles.bodySmall),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Remove file',
+                            icon: const Icon(Icons.close),
+                            onPressed: _isSaving ? null : () => setState(() => _pickedFile = null),
+                          ),
+                        ],
+                      ),
+                    ],
+                    if (_isUploading) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      const LinearProgressIndicator(minHeight: 4),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text('Uploading to Cloudinary…', style: AppTextStyles.bodySmall),
+                    ],
+                  ] else
+                    TextFormField(
+                      controller: _fileUrlController,
+                      decoration: const InputDecoration(labelText: 'Link (Google Drive, YouTube, etc.)'),
+                      keyboardType: TextInputType.url,
+                      validator: Validators.url,
+                    ),
                   const SizedBox(height: AppSpacing.md),
                   DropdownButtonFormField<int?>(
                     initialValue: _selectedModuleOrder,

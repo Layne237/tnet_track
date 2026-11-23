@@ -23,7 +23,6 @@ void main() {
     expect(kUseFirebase, isFalse);
     expect(AppBackend.firestore, same(MockBackend.firestore));
     expect(AppBackend.auth, same(MockBackend.auth));
-    expect(AppBackend.storage, isNull);
   });
 
   group('AuthService.signIn without a users/{uid} doc', () {

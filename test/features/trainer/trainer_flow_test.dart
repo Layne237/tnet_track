@@ -25,6 +25,7 @@ import 'package:tnet_track/data/repositories/student_repository.dart';
 import 'package:tnet_track/data/repositories/trainer_repository.dart';
 import 'package:tnet_track/data/repositories/training_repository.dart';
 import 'package:tnet_track/data/services/firestore_service.dart';
+import 'package:tnet_track/data/services/storage_service.dart';
 import 'package:tnet_track/features/student/screens/materials_screen.dart';
 import 'package:tnet_track/features/student/screens/my_certificate_screen.dart';
 import 'package:tnet_track/features/trainer/screens/attendance_marking_screen.dart';
@@ -46,6 +47,20 @@ FirestoreService<T> service<T>(
   Map<String, dynamic> Function(T) to,
 ) {
   return FirestoreService<T>(collectionPath: path, fromFirestore: from, toFirestore: to, firestore: firestore);
+}
+
+class _RecordingStorageService extends StorageService {
+  String? uploadedUrl;
+
+  @override
+  Future<String> uploadMaterial({
+    required String trainingId,
+    required String fileName,
+    required List<int> bytes,
+  }) async {
+    uploadedUrl = 'https://res.cloudinary.com/demo/$fileName';
+    return uploadedUrl!;
+  }
 }
 
 void main() {
@@ -781,6 +796,8 @@ void main() {
     Future<FakeFirebaseFirestore> pumpMaterialsUploadScreen(
       WidgetTester tester, {
       List<Map<String, dynamic>> existingMaterials = const [],
+      MaterialFilePicker? pickFile,
+      StorageService? storageService,
     }) async {
       final fakeFirestore = FakeFirebaseFirestore();
       await fakeFirestore.collection('trainers').doc(trainerUid).set({
@@ -865,6 +882,8 @@ void main() {
             materialRepositoryProvider.overrideWithValue(
               MaterialRepository(service: service(fakeFirestore, 'materials', MaterialModel.fromFirestore, (m) => m.toFirestore())),
             ),
+            if (pickFile != null) materialFilePickerProvider.overrideWithValue(pickFile),
+            if (storageService != null) storageServiceProvider.overrideWithValue(storageService),
           ],
           child: MaterialApp.router(routerConfig: router),
         ),
@@ -915,6 +934,8 @@ void main() {
 
       await tester.tap(find.text('Add Material').first);
       await tester.pumpAndSettle();
+      await tester.tap(find.text('External Link'));
+      await tester.pumpAndSettle();
 
       await tester.enterText(find.widgetWithText(TextFormField, 'Title'), 'New Resource');
       await tester.enterText(find.widgetWithText(TextFormField, 'Link (Google Drive, YouTube, etc.)'), 'https://example.com/new-resource');
@@ -935,6 +956,76 @@ void main() {
 
       expect(find.text('New Resource'), findsOneWidget);
       expect(find.text('Material added.'), findsOneWidget);
+    });
+
+    testWidgets('external link mode validates HTTPS URLs', (tester) async {
+      final fakeFirestore = await pumpMaterialsUploadScreen(tester);
+
+      await tester.tap(find.text('Add Material').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('External Link'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextFormField, 'Title'), 'Bad Link');
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Link (Google Drive, YouTube, etc.)'),
+        'not-a-url',
+      );
+      await tester.tap(find.widgetWithText(DropdownButtonFormField<int?>, 'Module'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Module One').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add Material').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Enter a valid HTTPS URL'), findsOneWidget);
+      final docs = await fakeFirestore.collection('materials').where('trainingId', isEqualTo: trainingId4).get();
+      expect(docs.docs, isEmpty);
+    });
+
+    testWidgets('upload file mode saves the URL returned by StorageService', (tester) async {
+      final recordingStorage = _RecordingStorageService();
+      final fakeFirestore = await pumpMaterialsUploadScreen(
+        tester,
+        pickFile: () async => const PickedMaterialFile(
+          name: 'notes.pdf',
+          size: 1234,
+          bytes: [1, 2, 3, 4],
+        ),
+        storageService: recordingStorage,
+      );
+
+      await tester.tap(find.text('Add Material').first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Upload File'), findsOneWidget);
+      expect(find.text('External Link'), findsOneWidget);
+      expect(
+        find.widgetWithText(TextFormField, 'Link (Google Drive, YouTube, etc.)'),
+        findsNothing,
+      );
+
+      await tester.enterText(find.widgetWithText(TextFormField, 'Title'), 'Notes PDF');
+      await tester.tap(find.widgetWithText(DropdownButtonFormField<int?>, 'Module'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Module One').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Choose File'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('notes.pdf'), findsOneWidget);
+      expect(find.text('1.2 KB'), findsOneWidget);
+      expect(recordingStorage.uploadedUrl, isNull);
+
+      await tester.tap(find.text('Add Material').last);
+      await tester.pumpAndSettle();
+
+      expect(recordingStorage.uploadedUrl, 'https://res.cloudinary.com/demo/notes.pdf');
+      final docs = await fakeFirestore.collection('materials').where('trainingId', isEqualTo: trainingId4).get();
+      expect(docs.docs, hasLength(1));
+      expect(docs.docs.first.data()['title'], 'Notes PDF');
+      expect(docs.docs.first.data()['fileType'], 'pdf');
+      expect(docs.docs.first.data()['fileUrl'], 'https://res.cloudinary.com/demo/notes.pdf');
+      expect(find.text('Notes PDF'), findsOneWidget);
     });
 
     testWidgets('deleting a material asks for confirmation, then removes it', (tester) async {
@@ -978,6 +1069,8 @@ void main() {
         final fakeFirestore = await pumpMaterialsUploadScreen(tester);
 
         await tester.tap(find.text('Add Material').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('External Link'));
         await tester.pumpAndSettle();
         await tester.enterText(find.widgetWithText(TextFormField, 'Title'), 'Shared Resource');
         await tester.enterText(

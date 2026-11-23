@@ -1,7 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../firebase_options.dart';
@@ -24,10 +23,6 @@ abstract final class AppBackend {
   static FirebaseAuth get auth => kUseFirebase ? FirebaseAuth.instance : MockBackend.auth;
 
   static FirebaseFirestore get firestore => kUseFirebase ? FirebaseFirestore.instance : MockBackend.firestore;
-
-  /// Null on the mock: there is no mock storage, and nothing in the UI
-  /// uploads files yet (materials are links).
-  static FirebaseStorage? get storage => kUseFirebase ? FirebaseStorage.instance : null;
 
   /// Called once from `main()` before `runApp`.
   ///

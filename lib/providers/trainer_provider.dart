@@ -8,6 +8,7 @@ import '../data/repositories/attendance_repository.dart';
 import '../data/repositories/cohort_repository.dart';
 import '../data/repositories/grade_repository.dart';
 import '../data/repositories/trainer_repository.dart';
+import '../data/services/storage_service.dart';
 import 'auth_provider.dart';
 
 // Repository providers. Cohorts, attendance, and grades are primarily
@@ -18,6 +19,7 @@ final trainerRepositoryProvider = Provider<TrainerRepository>((ref) => TrainerRe
 final cohortRepositoryProvider = Provider<CohortRepository>((ref) => CohortRepository());
 final attendanceRepositoryProvider = Provider<AttendanceRepository>((ref) => AttendanceRepository());
 final gradeRepositoryProvider = Provider<GradeRepository>((ref) => GradeRepository());
+final storageServiceProvider = Provider<StorageService>((ref) => StorageService());
 
 /// The [TrainerModel] for the currently signed-in user.
 final currentTrainerProvider = StreamProvider<TrainerModel?>((ref) {
