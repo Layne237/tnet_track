@@ -33,21 +33,34 @@ class ApplicationRepository {
     return _service.watchWhere((ref) => ref.where('email', isEqualTo: email));
   }
 
-  Future<ApplicationModel?> getByReferenceCode(String referenceCode) async {
-    final results = await _service.getWhere(
-      (ref) => ref.where('referenceCode', isEqualTo: referenceCode).limit(1),
-    );
-    return results.isEmpty ? null : results.first;
+  /// Public tracking lookup. Reads the application document directly by its
+  /// [referenceCode], which is also the Firestore document id. This uses a
+  /// document `get` (not a collection `where` query) so it complies with the
+  /// public-read rule in `firestore.rules`.
+  Future<ApplicationModel?> getByReferenceCode(String referenceCode) {
+    return _service.getById(referenceCode);
   }
 
-  Future<void> create(String id, ApplicationModel application) => _service.set(id, application);
+  /// Creates an application using [referenceCode] as the Firestore document id.
+  /// The public confirmation/lookup flow and the security rules both key off
+  /// this value, so the doc id and `referenceCode` field must stay identical.
+  Future<void> create(String id, ApplicationModel application) {
+    assert(id == application.referenceCode, 'Application doc id must equal referenceCode');
+    return _service.set(id, application);
+  }
 
-  /// Submits a new application from the public application form, letting
-  /// Firestore generate the document id. Returns the created doc's id.
+  /// Submits a new application from the public application form. The
+  /// reference code is used as the document id so public lookups can fetch it
+  /// by id without a collection query.
   Future<String> submit(ApplicationModel application) async {
-    final ref = await _service.add(application);
-    return ref.id;
+    await _service.set(application.referenceCode, application);
+    return application.referenceCode;
   }
+
+  /// A collision-free suffix for a new reference code, derived from a fresh
+  /// Firestore auto-id (since the reference code is now the document id, a
+  /// random 4-digit suffix could overwrite an existing application).
+  String newReferenceSuffix() => _service.newId().substring(0, 8).toUpperCase();
 
   Future<void> update(String id, Map<String, dynamic> data) => _service.update(id, data);
 

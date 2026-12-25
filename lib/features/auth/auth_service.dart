@@ -83,9 +83,11 @@ class AuthService {
   /// than minting a second identity for the same person — see Assign to
   /// Cohort (Screen 24).
   Future<String?> findUserIdByEmail(String email) async {
+    final normalized = email.trim().toLowerCase();
+    if (normalized.isEmpty) return null;
     final results = await _firestore
         .collection(AppConstants.usersCollection)
-        .where('email', isEqualTo: email)
+        .where('email', isEqualTo: normalized)
         .limit(1)
         .get();
     return results.docs.isEmpty ? null : results.docs.first.id;
@@ -128,24 +130,78 @@ class AuthService {
     return (doc.data()?['isActive'] as bool?) ?? true;
   }
 
+  /// The student doc (if any) created by staff for this email before an
+  /// account existed — e.g. when an approved application was assigned to a
+  /// cohort. Its doc id is typically the application's reference code rather
+  /// than the future Auth uid.
+  Future<DocumentSnapshot<Map<String, dynamic>>?> _findPendingStudent(String email) async {
+    final results = await _firestore
+        .collection(AppConstants.studentsCollection)
+        .where('email', isEqualTo: email)
+        .limit(1)
+        .get();
+    return results.docs.isEmpty ? null : results.docs.first;
+  }
+
+  /// Sets `users/{uid}.studentId` to the email-matched pre-signup student
+  /// record, if one exists and no link is set yet. Firestore rules only allow
+  /// this link when the target student doc's email matches the signed-in
+  /// user's Auth email, so a user can never claim someone else's record.
+  ///
+  /// Called at sign-up and again from the post-login role resolution so even
+  /// accounts created before this link existed get connected on their next
+  /// visit. Safe to call repeatedly (a no-op once linked).
+  Future<void> ensureStudentLink([User? user]) async {
+    final current = user ?? currentUser;
+    if (current == null) return;
+    final email = current.email?.trim().toLowerCase();
+    if (email == null || email.isEmpty) return;
+
+    final userRef = _firestore.collection(AppConstants.usersCollection).doc(current.uid);
+    final userDoc = await userRef.get();
+    final role = UserRole.fromString(userDoc.data()?['role'] as String? ?? '');
+    if (role != UserRole.student && role != UserRole.alumni) return;
+    if (userDoc.data()?['studentId'] is String) return;
+
+    final pending = await _findPendingStudent(email);
+    if (pending == null || pending.id == current.uid) return;
+    await userRef.update({'studentId': pending.id});
+  }
+
   Future<User?> signUp({
     required String email,
     required String password,
     required String fullName,
     String? phone,
   }) async {
+    final normalizedEmail = email.trim().toLowerCase();
     final credential = await _firebaseAuthService.createUserWithEmailAndPassword(
-      email: email,
+      email: normalizedEmail,
       password: password,
     );
     final user = credential.user;
     if (user != null) {
+      // Link any pre-signup student record created when staff approved and
+      // assigned their application. Wrapped so a rules/permission hiccup on
+      // the optional link can never prevent account creation —
+      // `ensureStudentLink` retries it at post-login role resolution.
+      String? pendingStudentId;
+      try {
+        final pending = await _findPendingStudent(normalizedEmail);
+        if (pending != null && pending.id != user.uid) {
+          pendingStudentId = pending.id;
+        }
+      } catch (_) {
+        // Retry on /role-redirect.
+      }
+
       await _firestore.collection(AppConstants.usersCollection).doc(user.uid).set({
-        'email': email,
+        'email': normalizedEmail,
         'fullName': fullName,
         'phone': phone,
         'role': UserRole.student.name,
         'createdAt': Timestamp.now(),
+        'studentId': ?pendingStudentId,
       });
     }
     return user;

@@ -52,6 +52,7 @@ class _AssignCohortScreenState extends ConsumerState<AssignCohortScreen> {
   // watched the provider yet (same gotcha as Attendance Marking's
   // `currentTrainerProvider` fix).
   ApplicationModel? _application;
+  String? _linkedUserId;
 
   Future<void> _assign(CohortModel cohort) async {
     setState(() {
@@ -104,26 +105,39 @@ class _AssignCohortScreenState extends ConsumerState<AssignCohortScreen> {
     }
   }
 
-  /// Resolves the student doc id for the application entry point: reuse an
-  /// existing `users/{uid}` doc's uid if the applicant already has an
-  /// account (matched by email), otherwise fall back to the application's
-  /// own id. The application id is deterministic and unique per
-  /// application, so retrying this call after a partial failure targets the
-  /// same student doc instead of minting a new one each time.
-  //
-  // TODO: when real Firebase Auth is connected, link this student doc to
-  // the auth uid once the applicant actually signs up (match by email) —
-  // right now a pre-signup applicant's student doc id won't equal their
-  // future auth uid.
+  /// Resolves the student doc id for the application entry point.
+  ///
+  /// Priority:
+  /// 1. an existing `users/{uid}` account with the same (normalized) email —
+  ///    use that uid so the student doc id matches the applicant's real Auth
+  ///    uid;
+  /// 2. an existing `students` record with the same email (a pre-signup
+  ///    record created earlier by staff) — reuse its id so we don't create a
+  ///    duplicate;
+  /// 3. otherwise fall back to the application id (deterministic, so retries
+  ///    after a partial failure target the same doc).
   Future<String> _resolveOrCreateStudentId() async {
     final application = _application!;
-    final matchedUid = await ref.read(authServiceProvider).findUserIdByEmail(application.email);
-    return matchedUid ?? application.id;
+    final email = application.email.trim().toLowerCase();
+    _linkedUserId = null;
+
+    final matchedUid = await ref.read(authServiceProvider).findUserIdByEmail(email);
+    if (matchedUid != null) {
+      _linkedUserId = matchedUid;
+      return matchedUid;
+    }
+
+    final existingByEmail = await ref.read(studentRepositoryProvider).findByEmail(email);
+    if (existingByEmail != null) return existingByEmail.id;
+
+    return application.id;
   }
 
   StudentModel _buildStudentToSave(String id, StudentModel? existing, CohortModel cohort) {
     if (existing != null) {
       return existing.copyWith(
+        email: existing.email.trim().toLowerCase(),
+        userId: id == _linkedUserId ? id : existing.userId,
         enrolledTracks: {...existing.enrolledTracks, cohort.trainingId}.toList(),
         currentCohortId: cohort.id,
         status: EnrollmentStatus.active,
@@ -134,8 +148,9 @@ class _AssignCohortScreenState extends ConsumerState<AssignCohortScreen> {
     return StudentModel(
       id: id,
       name: application.applicantName,
-      email: application.email,
+      email: application.email.trim().toLowerCase(),
       phone: application.phone,
+      userId: id == _linkedUserId ? id : null,
       enrolledTracks: [cohort.trainingId],
       currentCohortId: cohort.id,
       status: EnrollmentStatus.active,

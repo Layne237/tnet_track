@@ -24,12 +24,19 @@ final trainingRepositoryProvider = Provider<TrainingRepository>((ref) => Trainin
 final certificateRepositoryProvider = Provider<CertificateRepository>((ref) => CertificateRepository());
 final materialRepositoryProvider = Provider<MaterialRepository>((ref) => MaterialRepository());
 
-/// The [StudentModel] for the currently signed-in user, keyed by Firebase
-/// Auth uid (student documents are stored with the uid as their doc id).
+/// The [StudentModel] for the currently signed-in user. Resolves by Auth uid
+/// first, then falls back to the email-matched pre-signup student record
+/// created when staff assigned their application before they had an account.
 final currentStudentProvider = StreamProvider<StudentModel?>((ref) {
-  final user = ref.watch(authStateChangesProvider).value;
-  if (user == null) return Stream.value(null);
-  return ref.watch(studentRepositoryProvider).watchById(user.uid);
+  // Await the auth provider's first value rather than reading .value, so a
+  // provider first read before the auth stream has emitted doesn't complete
+  // early with null before the signed-in user arrives.
+  return ref.watch(authStateChangesProvider.future).asStream().asyncExpand((user) {
+    if (user == null) return Stream.value(null);
+    return ref
+        .read(studentRepositoryProvider)
+        .watchForUser(user.uid, user.email ?? '');
+  });
 });
 
 /// A single student by id, for the trainer's cohort roster screen (and any
@@ -63,11 +70,12 @@ final cohortsByTrainingProvider = StreamProvider.family<List<CohortModel>, Strin
   return ref.watch(cohortRepositoryProvider).watchByTraining(trainingId);
 });
 
-/// Certificates belonging to the signed-in student.
+/// Certificates belonging to the signed-in student (keyed by the resolved
+/// student doc id, which may be a pre-signup record's id).
 final myCertificatesProvider = StreamProvider<List<CertificateModel>>((ref) {
-  final user = ref.watch(authStateChangesProvider).value;
-  if (user == null) return Stream.value(const []);
-  return ref.watch(certificateRepositoryProvider).watchByStudent(user.uid);
+  final student = ref.watch(currentStudentProvider).valueOrNull;
+  if (student == null) return Stream.value(const []);
+  return ref.watch(certificateRepositoryProvider).watchByStudent(student.id);
 });
 
 /// The signed-in student's current cohort, or null while between programs

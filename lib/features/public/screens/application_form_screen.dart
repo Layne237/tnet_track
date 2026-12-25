@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -98,7 +96,7 @@ class _ApplicationFormScreenState extends ConsumerState<ApplicationFormScreen> {
   String _generateReferenceCode(TrainingModel training) {
     final letters = training.title.replaceAll(RegExp(r'[^A-Za-z]'), '').toUpperCase();
     final prefix = letters.isEmpty ? 'TNT' : letters.substring(0, letters.length >= 3 ? 3 : letters.length);
-    final suffix = (Random().nextInt(9000) + 1000).toString();
+    final suffix = ref.read(applicationRepositoryProvider).newReferenceSuffix();
     return 'TNT-$prefix-$suffix';
   }
 
@@ -108,7 +106,7 @@ class _ApplicationFormScreenState extends ConsumerState<ApplicationFormScreen> {
     final referenceCode = _generateReferenceCode(training);
 
     final application = ApplicationModel(
-      id: '',
+      id: referenceCode,
       referenceCode: referenceCode,
       applicantName: _nameController.text.trim(),
       email: _emailController.text.trim(),

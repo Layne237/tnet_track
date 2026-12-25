@@ -42,6 +42,7 @@ class StudentModel {
     this.wallHiddenByAdmin = false,
     this.wallEditedByAdminAt,
     this.wallEditedByAdminUid,
+    this.userId,
     required this.createdAt,
   });
 
@@ -49,6 +50,11 @@ class StudentModel {
   final String name;
   final String email;
   final String phone;
+
+  /// The Auth uid of the account that owns this student record, when it was
+  /// created/assigned to an existing user. Absent for pre-signup records;
+  /// those are linked via `users/{uid}.studentId` once the applicant signs up.
+  final String? userId;
 
   /// Ids of every [TrainingModel] track this student has been enrolled in.
   final List<String> enrolledTracks;
@@ -96,6 +102,7 @@ class StudentModel {
       name: data['name'] as String? ?? '',
       email: data['email'] as String? ?? '',
       phone: data['phone'] as String? ?? '',
+      userId: data['userId'] as String?,
       enrolledTracks: List<String>.from(data['enrolledTracks'] as List? ?? const []),
       currentCohortId: data['currentCohortId'] as String?,
       profilePhotoUrl: data['profilePhotoUrl'] as String?,
@@ -120,6 +127,7 @@ class StudentModel {
       'name': name,
       'email': email,
       'phone': phone,
+      'userId': userId,
       'enrolledTracks': enrolledTracks,
       'currentCohortId': currentCohortId,
       'profilePhotoUrl': profilePhotoUrl,
@@ -144,6 +152,7 @@ class StudentModel {
     String? name,
     String? email,
     String? phone,
+    String? userId,
     List<String>? enrolledTracks,
     String? currentCohortId,
     String? profilePhotoUrl,
@@ -165,6 +174,7 @@ class StudentModel {
       name: name ?? this.name,
       email: email ?? this.email,
       phone: phone ?? this.phone,
+      userId: userId ?? this.userId,
       enrolledTracks: enrolledTracks ?? this.enrolledTracks,
       currentCohortId: currentCohortId ?? this.currentCohortId,
       profilePhotoUrl: profilePhotoUrl ?? this.profilePhotoUrl,

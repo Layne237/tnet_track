@@ -987,7 +987,10 @@ class MockBackend {
       ),
     ];
     for (final application in applications) {
-      await firestore.collection(AppConstants.applicationsCollection).add({
+      await firestore
+          .collection(AppConstants.applicationsCollection)
+          .doc(application.code)
+          .set({
         'referenceCode': application.code,
         'applicantName': application.name,
         'email': application.email,

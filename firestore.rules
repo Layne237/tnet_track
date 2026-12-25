@@ -66,12 +66,43 @@ service cloud.firestore {
       return /databases/$(database)/documents/students/$(id);
     }
 
+    /// Auth emails are case-insensitive; student/application/user emails are
+    /// normalized to lowercase. `toLowerCase()` keeps the comparison safe
+    /// even when Firebase Auth preserves the typed casing in the token.
+    function normalizedAuthEmail() {
+      return signedIn() && request.auth.token.email is string
+        ? request.auth.token.email.toLowerCase()
+        : '';
+    }
+
+    /// The student doc id belonging to the signed-in user. Normally their
+    /// Auth uid, but for an applicant who was assigned a cohort *before*
+    /// signing up, `users/{uid}.studentId` points at the email-matched
+    /// student record created by staff (e.g. applications/{referenceCode}).
+    /// That link can only be set to a student doc whose email matches the
+    /// user's own Auth email (see `validStudentLink`).
+    function myStudentId() {
+      return signedIn() && exists(userDoc(myUid()))
+        ? (userDoc(myUid()).data.get('studentId', null) == null
+            ? myUid()
+            : userDoc(myUid()).data.get('studentId', myUid()))
+        : myUid();
+    }
+
+    function validStudentLink(studentId) {
+      return studentId == null
+        || (studentId is string
+          && exists(studentDoc(studentId))
+          && get(studentDoc(studentId)).data.email == normalizedAuthEmail());
+    }
+
     function teachesCohort(id) {
       return signedIn() && exists(cohortDoc(id)) && get(cohortDoc(id)).data.trainerIds.hasAny([myUid()]);
     }
 
     function inCohort(id) {
-      return signedIn() && exists(cohortDoc(id)) && get(cohortDoc(id)).data.studentIds.hasAny([myUid()]);
+      return signedIn() && exists(cohortDoc(id))
+        && get(cohortDoc(id)).data.studentIds.hasAny([myStudentId()]);
     }
 
     function teachesStudent(studentId) {
@@ -80,8 +111,8 @@ service cloud.firestore {
     }
 
     function enrolledIn(trainingId) {
-      return signedIn() && exists(studentDoc(myUid()))
-        && get(studentDoc(myUid())).data.enrolledTracks.hasAny([trainingId]);
+      return signedIn() && exists(studentDoc(myStudentId()))
+        && get(studentDoc(myStudentId())).data.enrolledTracks.hasAny([trainingId]);
     }
 
     match /users/{userId} {
@@ -95,13 +126,17 @@ service cloud.firestore {
         (signedIn()
           && myUid() == userId
           && !exists(userDoc(userId))
-          && request.resource.data.keys().hasOnly(['email', 'fullName', 'phone', 'role', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['email', 'fullName', 'phone', 'role', 'createdAt', 'studentId'])
           && request.resource.data.keys().hasAll(['email', 'fullName', 'role'])
           && request.resource.data.role == 'student'
-          && request.resource.data.email == request.auth.token.email);
+          && request.resource.data.email == normalizedAuthEmail()
+          && validStudentLink(request.resource.data.get('studentId', null)));
       allow update: if
         (myUid() == userId && activeAccount()
           && onlyKeys(['fullName', 'phone', 'photoUrl', 'notificationPrefs'])) ||
+        (myUid() == userId && activeAccount()
+          && onlyKeys(['studentId'])
+          && validStudentLink(request.resource.data.get('studentId', null))) ||
         (isAdmin()
           && onlyKeys(['fullName', 'phone', 'role', 'isActive', 'notificationPrefs'])
           && validRole(request.resource.data.role));
@@ -133,7 +168,9 @@ service cloud.firestore {
         && request.resource.data.applicantName.size() <= 120
         && request.resource.data.email is string
         && request.resource.data.email.size() <= 120
-        && request.resource.data.motivationNote.size() <= 2000;
+        && request.resource.data.referenceCode == applicationId
+        && (request.resource.data.get('motivationNote', null) == null
+          || request.resource.data.motivationNote.size() <= 2000);
       allow get: if resource.data.referenceCode == applicationId || (activeAccount() && isStaff());
       allow list: if activeAccount() && isStaff();
       allow update: if activeAccount() && isStaff()
@@ -147,7 +184,7 @@ service cloud.firestore {
       allow list: if activeAccount()
         && (isStaff()
           || (isTrainer() && resource.data.trainerIds.hasAny([myUid()]))
-          || (isLearner() && resource.data.studentIds.hasAny([myUid()])));
+          || (isLearner() && resource.data.studentIds.hasAny([myStudentId()])));
       allow create: if isAdmin();
       allow update: if
         (activeAccount() && isStaff() && onlyKeys(['studentIds'])) || isAdmin();
@@ -155,7 +192,13 @@ service cloud.firestore {
     }
 
     match /students/{studentId} {
-      allow get: if myUid() == studentId
+      // A learner may read their own student record (including a pre-signup
+      // record created by staff before their Auth uid existed) only when its
+      // normalized email matches their Auth email, or when their user doc's
+      // validated studentId link points to it. They can never query another
+      // person's student record.
+      allow get: if myStudentId() == studentId
+        || (signedIn() && resource.data.email == normalizedAuthEmail())
         || (activeAccount()
           && (isStaff()
             || (isTrainer() && teachesCohort(get(studentDoc(studentId)).data.currentCohortId))
@@ -165,19 +208,20 @@ service cloud.firestore {
       allow list: if (activeAccount()
           && (isStaff()
             || (isTrainer() && teachesCohort(resource.data.currentCohortId))))
+        || (signedIn() && resource.data.email == normalizedAuthEmail())
         || (resource.data.status == 'alumni'
           && resource.data.showOnAlumniWall == true
           && resource.data.wallHiddenByAdmin == false);
       allow create: if activeAccount() && isStaff();
       allow update: if
-        (myUid() == studentId && activeAccount()
+        (myStudentId() == studentId && activeAccount()
           && onlyKeys([
             'phone', 'city', 'gender', 'dateOfBirth', 'highestEducation',
             'isEmployed', 'employer', 'profilePhotoUrl', 'showOnAlumniWall', 'testimonial'
           ])) ||
         (activeAccount() && isStaff()
           && onlyKeys([
-            'name', 'email', 'phone', 'status', 'enrolledTracks', 'currentCohortId',
+            'name', 'email', 'phone', 'userId', 'status', 'enrolledTracks', 'currentCohortId',
             'gender', 'dateOfBirth', 'city', 'highestEducation', 'isEmployed', 'employer'
           ])) ||
         isAdmin();
@@ -186,7 +230,7 @@ service cloud.firestore {
 
     match /attendance/{attendanceId} {
       allow get, list: if activeAccount()
-        && (resource.data.studentId == myUid()
+        && (resource.data.studentId == myStudentId()
           || isStaff()
           || (isTrainer() && teachesCohort(resource.data.cohortId)));
       allow create: if activeAccount()
@@ -203,7 +247,7 @@ service cloud.firestore {
 
     match /grades/{gradeId} {
       allow get, list: if activeAccount()
-        && (resource.data.studentId == myUid()
+        && (resource.data.studentId == myStudentId()
           || isStaff()
           || (isTrainer() && teachesCohort(resource.data.cohortId)));
       allow create: if activeAccount()
@@ -220,7 +264,7 @@ service cloud.firestore {
 
     match /certificates/{certificateId} {
       allow get, list: if activeAccount()
-        && (resource.data.studentId == myUid() || isStaff() || teachesStudent(resource.data.studentId));
+        && (resource.data.studentId == myStudentId() || isStaff() || teachesStudent(resource.data.studentId));
       allow create: if activeAccount()
         && (isAdmin()
           || (isTrainer() && teachesCohort(request.resource.data.cohortId)));

@@ -212,6 +212,17 @@ final routerProvider = Provider<GoRouter>((ref) {
         return '/login';
       }
 
+      // Link a pre-signup student record (created when staff assigned their
+      // approved application) to this Auth session if it hasn't been linked
+      // yet. Best-effort: never block routing on an optional link failure.
+      if (role == UserRole.student || role == UserRole.alumni) {
+        try {
+          await authService.ensureStudentLink(user);
+        } catch (error) {
+          debugPrint('Could not link the student record for ${user.uid}: $error');
+        }
+      }
+
       // An admin can deactivate an account (Trainer & Staff Management,
       // Screen 27) while that person is still signed in elsewhere —
       // AuthService.signIn only catches a *new* sign-in attempt, so an
