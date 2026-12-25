@@ -15,18 +15,14 @@ class TrainingModuleItem {
 
   factory TrainingModuleItem.fromMap(Map<String, dynamic> map) {
     return TrainingModuleItem(
-      order: map['order'] as int? ?? 0,
-      title: map['title'] as String? ?? '',
-      description: map['description'] as String?,
+      order: _asInt(map['order']) ?? 0,
+      title: _asString(map['title']) ?? '',
+      description: _asString(map['description']),
     );
   }
 
   Map<String, dynamic> toMap() {
-    return {
-      'order': order,
-      'title': title,
-      'description': description,
-    };
+    return {'order': order, 'title': title, 'description': description};
   }
 }
 
@@ -65,21 +61,38 @@ class TrainingModel {
 
   final DateTime createdAt;
 
-  factory TrainingModel.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
-    final data = doc.data()!;
+  factory TrainingModel.fromFirestore(
+    DocumentSnapshot<Map<String, dynamic>> doc,
+  ) {
+    return TrainingModel.fromMap(doc.id, doc.data() ?? const {});
+  }
+
+  /// Parses Firestore and imported JSON maps defensively. Older program
+  /// documents may omit optional fields or store dates/numbers as strings.
+  factory TrainingModel.fromMap(String id, Map<String, dynamic> data) {
+    final rawCurriculum = data['curriculum'];
+    final curriculum = <TrainingModuleItem>[];
+    if (rawCurriculum is Iterable) {
+      for (final item in rawCurriculum) {
+        if (item is Map) {
+          curriculum.add(
+            TrainingModuleItem.fromMap(Map<String, dynamic>.from(item)),
+          );
+        }
+      }
+    }
+
     return TrainingModel(
-      id: doc.id,
-      title: data['title'] as String? ?? '',
-      description: data['description'] as String? ?? '',
-      category: data['category'] as String?,
-      durationWeeks: data['durationWeeks'] as int? ?? 0,
-      prerequisites: List<String>.from(data['prerequisites'] as List? ?? const []),
-      curriculum: (data['curriculum'] as List? ?? const [])
-          .map((m) => TrainingModuleItem.fromMap(Map<String, dynamic>.from(m as Map)))
-          .toList(),
-      imageUrl: data['imageUrl'] as String?,
-      isPublished: data['isPublished'] as bool? ?? true,
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      id: id,
+      title: _asString(data['title']) ?? '',
+      description: _asString(data['description']) ?? '',
+      category: _asString(data['category']),
+      durationWeeks: _asInt(data['durationWeeks']) ?? 0,
+      prerequisites: _asStringList(data['prerequisites']),
+      curriculum: curriculum,
+      imageUrl: _asString(data['imageUrl']),
+      isPublished: _asBool(data['isPublished']) ?? true,
+      createdAt: _asDateTime(data['createdAt']) ?? DateTime.now(),
     );
   }
 
@@ -96,4 +109,39 @@ class TrainingModel {
       'createdAt': Timestamp.fromDate(createdAt),
     };
   }
+}
+
+String? _asString(Object? value) => value is String ? value : null;
+
+int? _asInt(Object? value) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  if (value is String) return int.tryParse(value.trim());
+  return null;
+}
+
+bool? _asBool(Object? value) {
+  if (value is bool) return value;
+  if (value is String) {
+    switch (value.trim().toLowerCase()) {
+      case 'true':
+        return true;
+      case 'false':
+        return false;
+    }
+  }
+  return null;
+}
+
+List<String> _asStringList(Object? value) {
+  if (value is! Iterable) return const [];
+  return value.whereType<String>().toList();
+}
+
+DateTime? _asDateTime(Object? value) {
+  if (value is Timestamp) return value.toDate();
+  if (value is DateTime) return value;
+  if (value is String) return DateTime.tryParse(value);
+  if (value is num) return DateTime.fromMillisecondsSinceEpoch(value.toInt());
+  return null;
 }

@@ -149,8 +149,11 @@ service cloud.firestore {
     }
 
     match /trainings/{trainingId} {
-      allow get, list: if resource.data.isPublished == true
-        || (activeAccount() && (isStaff() || isTrainer() || isLearner()));
+      // Active staff/admin and app users may read every training, including
+      // closed legacy documents without `isPublished`. Public catalogue
+      // access is limited to explicitly published programmes.
+      allow get, list: if (activeAccount() && (isStaff() || isTrainer() || isLearner()))
+        || resource.data.get('isPublished', false) == true;
       allow create, update, delete: if isAdmin();
     }
 

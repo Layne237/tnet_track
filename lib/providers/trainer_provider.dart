@@ -62,7 +62,11 @@ final cohortByIdProvider = StreamProvider.family<CohortModel?, String>((ref, coh
 /// counts (client-side filtered by status — same principle as the roster
 /// screen's attendance grouping).
 final allCohortsProvider = StreamProvider<List<CohortModel>>((ref) {
-  return ref.watch(cohortRepositoryProvider).watchAll();
+  return logAndRethrow(
+    AppConstants.cohortsCollection,
+    'list cohorts for staff/admin',
+    ref.watch(cohortRepositoryProvider).watchAll(),
+  );
 });
 
 /// Attendance across all of the signed-in trainer's cohorts, for the

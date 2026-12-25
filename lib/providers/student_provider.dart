@@ -58,7 +58,11 @@ final allTrainingsProvider = StreamProvider<List<TrainingModel>>((ref) {
 /// Unlike [allTrainingsProvider], which is published-only for the public
 /// browse flow.
 final allTrainingsForStaffProvider = StreamProvider<List<TrainingModel>>((ref) {
-  return ref.watch(trainingRepositoryProvider).watchAll();
+  return logAndRethrow(
+    AppConstants.trainingsCollection,
+    'list trainings for staff/admin',
+    ref.watch(trainingRepositoryProvider).watchAll(),
+  );
 });
 
 /// A single track by id, for the public program detail screen (and the

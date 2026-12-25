@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/constants/app_constants.dart';
+import '../core/utils/firestore_error.dart';
 import '../data/models/announcement_model.dart';
 import '../data/models/application_model.dart';
 import '../data/models/student_model.dart';
@@ -41,7 +43,11 @@ final applicationByIdProvider = StreamProvider.family<ApplicationModel?, String>
 /// Full student registry, for the staff "student registry" and "assign
 /// cohort" screens.
 final studentRegistryProvider = StreamProvider<List<StudentModel>>((ref) {
-  return ref.watch(studentRepositoryProvider).watchAll();
+  return logAndRethrow(
+    AppConstants.studentsCollection,
+    'list students for training program summaries',
+    ref.watch(studentRepositoryProvider).watchAll(),
+  );
 });
 
 /// The signed-in staff member's `users/{uid}` profile (fullName, email,

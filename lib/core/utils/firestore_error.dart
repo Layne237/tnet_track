@@ -46,3 +46,20 @@ Stream<T> logAndRecover<T>(
     yield fallback;
   }
 }
+
+/// Logs a Firestore stream failure with collection, operation and Firebase
+/// error details, then preserves the provider's error state for its UI.
+Stream<T> logAndRethrow<T>(
+  String collection,
+  String operation,
+  Stream<T> source,
+) async* {
+  try {
+    await for (final value in source) {
+      yield value;
+    }
+  } catch (error, stackTrace) {
+    logFirestoreError(collection, operation, error, stackTrace);
+    Error.throwWithStackTrace(error, stackTrace);
+  }
+}

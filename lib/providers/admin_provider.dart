@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/config/backend_config.dart';
+import '../core/constants/app_constants.dart';
+import '../core/utils/firestore_error.dart';
 import '../data/models/grade_model.dart';
 import '../data/models/student_model.dart';
 import '../data/models/trainer_model.dart';
@@ -18,7 +20,11 @@ import 'trainer_provider.dart';
 
 /// All trainers, for admin's trainer/staff management screen.
 final allTrainersProvider = StreamProvider<List<TrainerModel>>((ref) {
-  return ref.watch(trainerRepositoryProvider).watchAll();
+  return logAndRethrow(
+    AppConstants.trainersCollection,
+    'list trainers for training program summaries',
+    ref.watch(trainerRepositoryProvider).watchAll(),
+  );
 });
 
 final userAccountRepositoryProvider = Provider<UserAccountRepository>((ref) => UserAccountRepository());
@@ -55,7 +61,11 @@ final trainerStaffAccountsProvider = StreamProvider<List<UserAccountModel>>((ref
 /// (not trainer_provider.dart) since no trainer-side screen needs the full
 /// unfiltered collection, only this one and Screen 29's filtered views.
 final allGradesProvider = StreamProvider<List<GradeModel>>((ref) {
-  return ref.watch(gradeRepositoryProvider).watchAll();
+  return logAndRethrow(
+    AppConstants.gradesCollection,
+    'list grades for training program summaries',
+    ref.watch(gradeRepositoryProvider).watchAll(),
+  );
 });
 
 /// Combines two [AsyncValue]s into one, propagating loading/error instead
