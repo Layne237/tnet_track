@@ -91,34 +91,46 @@ class StudentModel {
   /// The single public-wall visibility rule: an alumnus who opted in and
   /// hasn't been hidden by an admin.
   bool get isVisibleOnAlumniWall =>
-      status == EnrollmentStatus.alumni && showOnAlumniWall && !wallHiddenByAdmin;
+      status == EnrollmentStatus.alumni &&
+      showOnAlumniWall &&
+      !wallHiddenByAdmin;
 
   final DateTime createdAt;
 
-  factory StudentModel.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
-    final data = doc.data()!;
+  factory StudentModel.fromFirestore(
+    DocumentSnapshot<Map<String, dynamic>> doc,
+  ) {
+    return StudentModel.fromMap(doc.id, doc.data() ?? const {});
+  }
+
+  /// Defensive map parser for older/imported student documents. Firestore
+  /// records can predate optional fields or contain date values serialized as
+  /// ISO strings instead of native timestamps.
+  factory StudentModel.fromMap(String id, Map<String, dynamic> data) {
     return StudentModel(
-      id: doc.id,
-      name: data['name'] as String? ?? '',
-      email: data['email'] as String? ?? '',
-      phone: data['phone'] as String? ?? '',
-      userId: data['userId'] as String?,
-      enrolledTracks: List<String>.from(data['enrolledTracks'] as List? ?? const []),
-      currentCohortId: data['currentCohortId'] as String?,
-      profilePhotoUrl: data['profilePhotoUrl'] as String?,
-      status: EnrollmentStatus.fromString(data['status'] as String? ?? 'active'),
-      gender: data['gender'] as String?,
-      dateOfBirth: (data['dateOfBirth'] as Timestamp?)?.toDate(),
-      city: data['city'] as String?,
-      highestEducation: data['highestEducation'] as String?,
-      isEmployed: data['isEmployed'] as bool?,
-      employer: data['employer'] as String?,
-      testimonial: data['testimonial'] as String?,
-      showOnAlumniWall: data['showOnAlumniWall'] as bool? ?? false,
-      wallHiddenByAdmin: data['wallHiddenByAdmin'] as bool? ?? false,
-      wallEditedByAdminAt: (data['wallEditedByAdminAt'] as Timestamp?)?.toDate(),
-      wallEditedByAdminUid: data['wallEditedByAdminUid'] as String?,
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      id: id,
+      name: _studentString(data['name']) ?? '',
+      email: _studentString(data['email']) ?? '',
+      phone: _studentString(data['phone']) ?? '',
+      userId: _studentString(data['userId']),
+      enrolledTracks: _studentStringList(data['enrolledTracks']),
+      currentCohortId: _studentString(data['currentCohortId']),
+      profilePhotoUrl: _studentString(data['profilePhotoUrl']),
+      status: EnrollmentStatus.fromString(
+        _studentString(data['status']) ?? 'active',
+      ),
+      gender: _studentString(data['gender']),
+      dateOfBirth: _studentDateTime(data['dateOfBirth']),
+      city: _studentString(data['city']),
+      highestEducation: _studentString(data['highestEducation']),
+      isEmployed: _studentBool(data['isEmployed']),
+      employer: _studentString(data['employer']),
+      testimonial: _studentString(data['testimonial']),
+      showOnAlumniWall: _studentBool(data['showOnAlumniWall']) ?? false,
+      wallHiddenByAdmin: _studentBool(data['wallHiddenByAdmin']) ?? false,
+      wallEditedByAdminAt: _studentDateTime(data['wallEditedByAdminAt']),
+      wallEditedByAdminUid: _studentString(data['wallEditedByAdminUid']),
+      createdAt: _studentDateTime(data['createdAt']) ?? DateTime.now(),
     );
   }
 
@@ -133,7 +145,9 @@ class StudentModel {
       'profilePhotoUrl': profilePhotoUrl,
       'status': status.name,
       'gender': gender,
-      'dateOfBirth': dateOfBirth == null ? null : Timestamp.fromDate(dateOfBirth!),
+      'dateOfBirth': dateOfBirth == null
+          ? null
+          : Timestamp.fromDate(dateOfBirth!),
       'city': city,
       'highestEducation': highestEducation,
       'isEmployed': isEmployed,
@@ -141,8 +155,9 @@ class StudentModel {
       'testimonial': testimonial,
       'showOnAlumniWall': showOnAlumniWall,
       'wallHiddenByAdmin': wallHiddenByAdmin,
-      'wallEditedByAdminAt':
-          wallEditedByAdminAt == null ? null : Timestamp.fromDate(wallEditedByAdminAt!),
+      'wallEditedByAdminAt': wallEditedByAdminAt == null
+          ? null
+          : Timestamp.fromDate(wallEditedByAdminAt!),
       'wallEditedByAdminUid': wallEditedByAdminUid,
       'createdAt': Timestamp.fromDate(createdAt),
     };
@@ -193,4 +208,32 @@ class StudentModel {
       createdAt: createdAt,
     );
   }
+}
+
+String? _studentString(Object? value) => value is String ? value : null;
+
+bool? _studentBool(Object? value) {
+  if (value is bool) return value;
+  if (value is String) {
+    switch (value.trim().toLowerCase()) {
+      case 'true':
+        return true;
+      case 'false':
+        return false;
+    }
+  }
+  return null;
+}
+
+List<String> _studentStringList(Object? value) {
+  if (value is! Iterable) return const [];
+  return value.whereType<String>().toList();
+}
+
+DateTime? _studentDateTime(Object? value) {
+  if (value is Timestamp) return value.toDate();
+  if (value is DateTime) return value;
+  if (value is String) return DateTime.tryParse(value);
+  if (value is num) return DateTime.fromMillisecondsSinceEpoch(value.toInt());
+  return null;
 }

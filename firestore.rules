@@ -179,7 +179,8 @@ service cloud.firestore {
         && request.resource.data.referenceCode == applicationId
         && (request.resource.data.get('motivationNote', null) == null
           || request.resource.data.motivationNote.size() <= 2000);
-      allow get: if resource.data.referenceCode == applicationId || (activeAccount() && isStaff());
+      allow get: if (activeAccount() && isStaff())
+        || resource.data.get('referenceCode', '') == applicationId;
       allow list: if activeAccount() && isStaff();
       allow update: if activeAccount() && isStaff()
         && onlyKeys(['status', 'reviewedByStaffId', 'reviewedAt']);
@@ -191,8 +192,8 @@ service cloud.firestore {
         && (isStaff() || teachesCohort(cohortId) || inCohort(cohortId));
       allow list: if activeAccount()
         && (isStaff()
-          || (isTrainer() && resource.data.trainerIds.hasAny([myUid()]))
-          || (isLearner() && resource.data.studentIds.hasAny([myStudentId()])));
+          || (isTrainer() && resource.data.get('trainerIds', []).hasAny([myUid()]))
+          || (isLearner() && resource.data.get('studentIds', []).hasAny([myStudentId()])));
       allow create: if isAdmin();
       allow update: if
         (activeAccount() && isStaff() && onlyKeys(['studentIds'])) || isAdmin();
@@ -209,26 +210,26 @@ service cloud.firestore {
       // short-circuit it before evaluating `resource.data` clauses so a
       // linked student whose uid has no own student doc gets "not found"
       // instead of a rule evaluation error (permission-denied).
-      allow get: if (signedIn() && !exists(studentDoc(studentId)))
+      allow get: if (activeAccount() && isStaff())
+        || (signedIn() && !exists(studentDoc(studentId)))
         || myStudentId() == studentId
-        || (signedIn() && resource.data.email == normalizedAuthEmail())
+        || (signedIn() && resource.data.get('email', '') == normalizedAuthEmail())
         || (activeAccount()
           && (isStaff()
             || (isTrainer()
               && resource.data.get('currentCohortId', null) is string
               && teachesCohort(resource.data.currentCohortId))
-            || (resource.data.status == 'alumni'
-              && resource.data.showOnAlumniWall == true
-              && resource.data.wallHiddenByAdmin == false)));
-      allow list: if (activeAccount()
-          && (isStaff()
-            || (isTrainer()
+            || (resource.data.get('status', '') == 'alumni'
+              && resource.data.get('showOnAlumniWall', false) == true
+              && resource.data.get('wallHiddenByAdmin', false) == false)));
+      allow list: if (activeAccount() && isStaff())
+        || (activeAccount() && isTrainer()
               && resource.data.get('currentCohortId', null) is string
-              && teachesCohort(resource.data.get('currentCohortId', null)))))
-        || (signedIn() && resource.data.email == normalizedAuthEmail())
-        || (resource.data.status == 'alumni'
-          && resource.data.showOnAlumniWall == true
-          && resource.data.wallHiddenByAdmin == false);
+              && teachesCohort(resource.data.get('currentCohortId', null)))
+        || (signedIn() && resource.data.get('email', '') == normalizedAuthEmail())
+        || (resource.data.get('status', '') == 'alumni'
+          && resource.data.get('showOnAlumniWall', false) == true
+          && resource.data.get('wallHiddenByAdmin', false) == false);
       allow create: if activeAccount() && isStaff();
       allow update: if
         (myStudentId() == studentId && activeAccount()
@@ -247,9 +248,9 @@ service cloud.firestore {
 
     match /attendance/{attendanceId} {
       allow get, list: if activeAccount()
-        && (resource.data.studentId == myStudentId()
-          || isStaff()
-          || (isTrainer() && teachesCohort(resource.data.cohortId)));
+        && (isStaff()
+          || resource.data.get('studentId', '') == myStudentId()
+          || (isTrainer() && teachesCohort(resource.data.get('cohortId', ''))));
       allow create: if activeAccount()
         && (isStaff()
           || (isTrainer() && teachesCohort(request.resource.data.cohortId)
@@ -264,17 +265,17 @@ service cloud.firestore {
 
     match /grades/{gradeId} {
       allow get, list: if activeAccount()
-        && (resource.data.studentId == myStudentId()
-          || isStaff()
-          || (isTrainer() && teachesCohort(resource.data.cohortId)));
+        && (isStaff()
+          || resource.data.get('studentId', '') == myStudentId()
+          || (isTrainer() && teachesCohort(resource.data.get('cohortId', ''))));
       allow create: if activeAccount()
         && (isStaff()
-          || (isTrainer() && teachesCohort(request.resource.data.cohortId)
+          || (isTrainer() && teachesCohort(request.resource.data.get('cohortId', ''))
             && request.resource.data.evaluatedByTrainerId == myUid()));
       allow update: if activeAccount()
         && (isStaff()
-          || (isTrainer() && teachesCohort(resource.data.cohortId)
-            && teachesCohort(request.resource.data.cohortId)
+          || (isTrainer() && teachesCohort(resource.data.get('cohortId', ''))
+            && teachesCohort(request.resource.data.get('cohortId', ''))
             && request.resource.data.evaluatedByTrainerId == myUid()));
       allow delete: if isAdmin();
     }
@@ -282,9 +283,13 @@ service cloud.firestore {
     match /certificates/{certificateId} {
       allow get: if (signedIn() && !exists(certificateDoc(certificateId)))
         || (activeAccount()
-          && (resource.data.studentId == myStudentId() || isStaff() || teachesStudent(resource.data.studentId)));
+          && (isStaff()
+            || resource.data.get('studentId', '') == myStudentId()
+            || teachesStudent(resource.data.get('studentId', ''))));
       allow list: if activeAccount()
-        && (resource.data.studentId == myStudentId() || isStaff() || teachesStudent(resource.data.studentId));
+        && (isStaff()
+          || resource.data.get('studentId', '') == myStudentId()
+          || teachesStudent(resource.data.get('studentId', '')));
       allow create: if activeAccount()
         && (isAdmin()
           || (isTrainer() && teachesCohort(request.resource.data.cohortId)));
