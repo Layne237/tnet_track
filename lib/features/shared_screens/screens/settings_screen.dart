@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -147,17 +148,23 @@ class _AccountCard extends ConsumerWidget {
         ],
       ),
     );
-    if (confirmed != true) return;
+    if (confirmed != true || !context.mounted) return;
     try {
-      // The smaller of the two options AuthService supports: a reset email
-      // (no re-authentication flow needed). Works against the mock backend
-      // (firebase_auth_mocks accepts it; no email is actually sent).
-      // TODO: real Firebase — configure the password-reset email template
-      // and action URL in the Firebase console before launch.
+      // Firebase Auth sends the reset email on both backends (firebase_auth_mocks
+      // accepts the call locally in mock mode; real Firebase sends it through
+      // the configured password-reset template). No re-authentication needed.
       await ref.read(authServiceProvider).sendPasswordResetEmail(account.email);
+      if (!context.mounted) return;
       messenger.showSnackBar(SnackBar(content: Text(l10n.settingsResetSent(account.email))));
-    } catch (_) {
-      messenger.showSnackBar(SnackBar(content: Text(l10n.settingsResetFailed)));
+    } catch (error) {
+      debugPrint('Password reset failed for ${account.email}: $error');
+      if (!context.mounted) return;
+      final message = switch (error) {
+        FirebaseAuthException(code: 'user-not-found') => l10n.settingsResetNotFound(account.email),
+        FirebaseAuthException(code: 'too-many-requests') => l10n.settingsResetTooManyRequests,
+        _ => l10n.settingsResetFailed,
+      };
+      messenger.showSnackBar(SnackBar(content: Text(message)));
     }
   }
 

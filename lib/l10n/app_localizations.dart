@@ -78,8 +78,7 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -87,9 +86,7 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -187,6 +184,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t send the reset link. Please try again.'**
   String get settingsResetFailed;
+
+  /// No description provided for @settingsResetNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No account was found for {email}.'**
+  String settingsResetNotFound(String email);
+
+  /// No description provided for @settingsResetTooManyRequests.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many reset requests. Please wait a moment and try again.'**
+  String get settingsResetTooManyRequests;
 
   /// No description provided for @settingsProfileLoadError.
   ///

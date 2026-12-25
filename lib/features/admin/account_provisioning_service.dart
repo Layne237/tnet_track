@@ -123,7 +123,7 @@ Future<void> writeAccountDocs(
 /// primary (admin-authenticated) Firestore, signs out of the secondary app
 /// and deletes it.
 class FirebaseAccountProvisioningService implements AccountProvisioningService {
-  FirebaseAccountProvisioningService({FirebaseFirestore? firestore}) : _firestore = firestore ?? FirebaseFirestore.instance;
+  FirebaseAccountProvisioningService({FirebaseFirestore? firestore}) : _firestore = firestore ?? AppBackend.firestore;
 
   static const _appName = 'provisioning';
 

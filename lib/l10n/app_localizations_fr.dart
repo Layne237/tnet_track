@@ -60,6 +60,15 @@ class AppLocalizationsFr extends AppLocalizations {
       'Impossible d\'envoyer le lien. Veuillez réessayer.';
 
   @override
+  String settingsResetNotFound(String email) {
+    return 'Aucun compte n\'a été trouvé pour $email.';
+  }
+
+  @override
+  String get settingsResetTooManyRequests =>
+      'Trop de demandes de réinitialisation. Veuillez patienter puis réessayer.';
+
+  @override
   String get settingsProfileLoadError => 'Impossible de charger votre compte.';
 
   @override

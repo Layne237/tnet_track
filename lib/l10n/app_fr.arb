@@ -17,6 +17,8 @@
   "settingsSendLink": "Envoyer le lien",
   "settingsResetSent": "Lien de réinitialisation envoyé à {email}.",
   "settingsResetFailed": "Impossible d'envoyer le lien. Veuillez réessayer.",
+  "settingsResetNotFound": "Aucun compte n'a été trouvé pour {email}.",
+  "settingsResetTooManyRequests": "Trop de demandes de réinitialisation. Veuillez patienter puis réessayer.",
   "settingsProfileLoadError": "Impossible de charger votre compte.",
   "settingsNotifications": "Notifications",
   "settingsNotificationsHint": "Choisissez ce qui apparaît dans vos notifications et sur la cloche.",

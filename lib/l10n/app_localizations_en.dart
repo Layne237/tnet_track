@@ -60,6 +60,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'Couldn\'t send the reset link. Please try again.';
 
   @override
+  String settingsResetNotFound(String email) {
+    return 'No account was found for $email.';
+  }
+
+  @override
+  String get settingsResetTooManyRequests =>
+      'Too many reset requests. Please wait a moment and try again.';
+
+  @override
   String get settingsProfileLoadError => 'Couldn\'t load your account.';
 
   @override

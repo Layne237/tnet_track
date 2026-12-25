@@ -669,8 +669,7 @@ class _AddAccountSheetState extends ConsumerState<_AddAccountSheet> {
           content: Text(
             'Temporary password for ${_fullNameController.text.trim()}:\n\n'
             '${_passwordController.text}\n\n'
-            'Share this with them directly — once real Firebase is connected, this would send an invite or '
-            'password-reset email instead.',
+            'Share this with them directly. They can sign in with it and change their password from Settings.',
           ),
           actions: [
             TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Done')),
