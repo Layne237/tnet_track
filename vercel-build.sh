@@ -7,4 +7,4 @@ export PATH="$PATH:$(pwd)/flutter/bin"
 flutter --version
 flutter config --enable-web
 flutter pub get
-flutter build web --release
+flutter build web --release --dart-define=USE_FIREBASE=true

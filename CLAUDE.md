@@ -75,13 +75,14 @@ SDK and `MockBackend` ([lib/core/mock/mock_backend.dart](lib/core/mock/mock_back
 `FirebaseAuthService`, `AuthService` and account provisioning fall back to them when no instance is
 injected. `StorageService` posts material bytes to Cloudinary in Firebase mode and returns a
 `mock://storage/...` URL without network calls in mock mode. `main()` calls `AppBackend.init()`:
-- **Mock (default — `flutter run`, `flutter test`, the Vercel build):** Firebase is never
+- **Mock (default — `flutter run`, `flutter test`):** Firebase is never
   initialised; the mock is seeded with demo data. Demo login: `student@thenet.cm` /
   `password123`; signing up fresh starts a new, unenrolled student.
-- **Firebase (`--dart-define=USE_FIREBASE=true`):** `Firebase.initializeApp(options:
-  DefaultFirebaseOptions.currentPlatform)` against project `tnet-track`; no seeding, no demo
-  accounts. `lib/firebase_options.dart` must be the real file from `flutterfire configure
-  --project=tnet-track` (the committed one is a placeholder that throws).
+- **Firebase (`--dart-define=USE_FIREBASE=true`, used by `vercel-build.sh` for production web):**
+  `Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform)` against project
+  `tnet-track`; no seeding, no demo accounts. `lib/firebase_options.dart` has the real web
+  options from `flutterfire configure --project=tnet-track` (other platforms still throw
+  `UnsupportedError` until configured).
   Trainer/staff accounts are created on a secondary `FirebaseApp` named `provisioning`, so the
   admin stays signed in. Certificate numbers come from a transaction on `counters/{year}`.
   Composite indexes live in `firestore.indexes.json` (`firebase deploy --only firestore:indexes`).
