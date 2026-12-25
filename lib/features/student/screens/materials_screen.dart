@@ -4,8 +4,10 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/utils/firestore_error.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/models/cohort_model.dart';
 import '../../../data/models/material_model.dart';
@@ -47,20 +49,30 @@ class MaterialsScreen extends ConsumerWidget {
         child: studentAsync.when(
           data: (student) {
             if (student == null) {
-              return const EmptyState(
-                icon: Icons.person_outline,
-                title: 'Sign in to see your materials',
-                message: 'Log in to view resources shared by your trainer.',
+              return EmptyState(
+                icon: Icons.school_outlined,
+                title: 'No active training yet',
+                message: "Once you're enrolled in a cohort, your materials will show here.",
+                actionLabel: 'Browse trainings',
+                onAction: () => context.go('/'),
               );
             }
             return const _CohortSection();
           },
           loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-          error: (error, stackTrace) => const EmptyState(
-            icon: Icons.error_outline,
-            title: 'Something went wrong',
-            message: 'Could not load your materials. Please try again later.',
-          ),
+          error: (error, stackTrace) {
+            logFirestoreError(
+              AppConstants.studentsCollection,
+              'currentStudentProvider (Materials)',
+              error,
+              stackTrace,
+            );
+            return const EmptyState(
+              icon: Icons.error_outline,
+              title: 'Something went wrong',
+              message: 'Could not load your materials. Please try again later.',
+            );
+          },
         ),
       ),
     );
@@ -88,11 +100,19 @@ class _CohortSection extends ConsumerWidget {
         return _TrainingSection(cohort: cohort);
       },
       loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-      error: (error, stackTrace) => const EmptyState(
-        icon: Icons.error_outline,
-        title: 'Something went wrong',
-        message: 'Could not load your cohort. Please try again later.',
-      ),
+      error: (error, stackTrace) {
+        logFirestoreError(
+          AppConstants.cohortsCollection,
+          'currentCohortProvider (Materials)',
+          error,
+          stackTrace,
+        );
+        return const EmptyState(
+          icon: Icons.error_outline,
+          title: 'Something went wrong',
+          message: 'Could not load your cohort. Please try again later.',
+        );
+      },
     );
   }
 }
@@ -128,19 +148,35 @@ class _TrainingSection extends ConsumerWidget {
             return _MaterialsList(training: training, materials: materials);
           },
           loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-          error: (error, stackTrace) => const EmptyState(
-            icon: Icons.error_outline,
-            title: 'Something went wrong',
-            message: 'Could not load your materials. Please try again later.',
-          ),
+          error: (error, stackTrace) {
+            logFirestoreError(
+              AppConstants.materialsCollection,
+              'myTrainingMaterialsProvider (Materials)',
+              error,
+              stackTrace,
+            );
+            return const EmptyState(
+              icon: Icons.error_outline,
+              title: 'Something went wrong',
+              message: 'Could not load your materials. Please try again later.',
+            );
+          },
         );
       },
       loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-      error: (error, stackTrace) => const EmptyState(
-        icon: Icons.error_outline,
-        title: 'Something went wrong',
-        message: 'Could not load this training. Please try again later.',
-      ),
+      error: (error, stackTrace) {
+        logFirestoreError(
+          AppConstants.trainingsCollection,
+          'trainingByIdProvider (Materials)',
+          error,
+          stackTrace,
+        );
+        return const EmptyState(
+          icon: Icons.error_outline,
+          title: 'Something went wrong',
+          message: 'Could not load this training. Please try again later.',
+        );
+      },
     );
   }
 }

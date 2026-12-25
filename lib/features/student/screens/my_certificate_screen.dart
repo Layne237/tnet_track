@@ -5,8 +5,10 @@ import 'package:intl/intl.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/utils/firestore_error.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/models/certificate_model.dart';
 import '../../../data/models/cohort_model.dart';
@@ -54,20 +56,30 @@ class MyCertificateScreen extends ConsumerWidget {
         child: studentAsync.when(
           data: (student) {
             if (student == null) {
-              return const EmptyState(
-                icon: Icons.person_outline,
-                title: 'Sign in to see your certificate',
-                message: 'Log in to view or download your certificate.',
+              return EmptyState(
+                icon: Icons.workspace_premium_outlined,
+                title: 'No active training yet',
+                message: "Once you're enrolled in a cohort, your certificate progress will show here.",
+                actionLabel: 'Browse trainings',
+                onAction: () => context.go('/'),
               );
             }
             return const _CertificatesBody();
           },
           loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-          error: (error, stackTrace) => const EmptyState(
-            icon: Icons.error_outline,
-            title: 'Something went wrong',
-            message: 'Could not load your certificate. Please try again later.',
-          ),
+          error: (error, stackTrace) {
+            logFirestoreError(
+              AppConstants.studentsCollection,
+              'currentStudentProvider (Certificate)',
+              error,
+              stackTrace,
+            );
+            return const EmptyState(
+              icon: Icons.error_outline,
+              title: 'Something went wrong',
+              message: 'Could not load your certificate. Please try again later.',
+            );
+          },
         ),
       ),
     );
@@ -103,11 +115,19 @@ class _CertificatesBody extends ConsumerWidget {
         );
       },
       loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-      error: (error, stackTrace) => const EmptyState(
-        icon: Icons.error_outline,
-        title: 'Something went wrong',
-        message: 'Could not load your certificate. Please try again later.',
-      ),
+      error: (error, stackTrace) {
+        logFirestoreError(
+          AppConstants.certificatesCollection,
+          'myCertificatesProvider (Certificate)',
+          error,
+          stackTrace,
+        );
+        return const EmptyState(
+          icon: Icons.error_outline,
+          title: 'Something went wrong',
+          message: 'Could not load your certificate. Please try again later.',
+        );
+      },
     );
   }
 }
@@ -136,11 +156,19 @@ class _NoCertificateYet extends ConsumerWidget {
         return _LockedProgressPlaceholder(cohort: cohort);
       },
       loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-      error: (error, stackTrace) => const EmptyState(
-        icon: Icons.error_outline,
-        title: 'Something went wrong',
-        message: 'Could not load your cohort. Please try again later.',
-      ),
+      error: (error, stackTrace) {
+        logFirestoreError(
+          AppConstants.cohortsCollection,
+          'currentCohortProvider (Certificate)',
+          error,
+          stackTrace,
+        );
+        return const EmptyState(
+          icon: Icons.error_outline,
+          title: 'Something went wrong',
+          message: 'Could not load your cohort. Please try again later.',
+        );
+      },
     );
   }
 }
@@ -198,11 +226,19 @@ class _LockedProgressPlaceholder extends ConsumerWidget {
         );
       },
       loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-      error: (error, stackTrace) => const EmptyState(
-        icon: Icons.error_outline,
-        title: 'Something went wrong',
-        message: 'Could not load this training. Please try again later.',
-      ),
+      error: (error, stackTrace) {
+        logFirestoreError(
+          AppConstants.trainingsCollection,
+          'trainingByIdProvider (Certificate)',
+          error,
+          stackTrace,
+        );
+        return const EmptyState(
+          icon: Icons.error_outline,
+          title: 'Something went wrong',
+          message: 'Could not load this training. Please try again later.',
+        );
+      },
     );
   }
 }

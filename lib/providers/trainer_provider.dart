@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/constants/app_constants.dart';
+import '../core/utils/firestore_error.dart';
 import '../data/models/attendance_model.dart';
 import '../data/models/cohort_model.dart';
 import '../data/models/grade_model.dart';
@@ -80,7 +82,12 @@ final cohortAttendanceProvider = StreamProvider.family<List<AttendanceModel>, St
 /// Attendance records for a given student, used on both trainer grading
 /// screens and the student's own progress view.
 final studentAttendanceProvider = StreamProvider.family<List<AttendanceModel>, String>((ref, studentId) {
-  return ref.watch(attendanceRepositoryProvider).watchByStudent(studentId);
+  return logAndRecover(
+    AppConstants.attendanceCollection,
+    'query studentId=$studentId on attendance',
+    ref.watch(attendanceRepositoryProvider).watchByStudent(studentId),
+    fallback: const <AttendanceModel>[],
+  );
 });
 
 /// All evaluations recorded for a cohort, for the Grading & Evaluation

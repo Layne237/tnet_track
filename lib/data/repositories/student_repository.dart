@@ -1,4 +1,5 @@
 import '../../core/constants/app_constants.dart';
+import '../../core/utils/firestore_error.dart';
 import '../models/student_model.dart';
 import '../services/firestore_service.dart';
 
@@ -49,23 +50,125 @@ class StudentRepository {
     );
   }
 
-  /// Resolves the student record for a signed-in user: by Auth uid first,
-  /// then by normalized email for an approved applicant whose student record
-  /// was created by staff before they signed up (so its doc id is not their
-  /// uid). The returned model keeps its real Firestore doc id so downstream
-  /// cohort/attendance/grade/certificate lookups use the right id.
-  Future<StudentModel?> resolveForUser(String uid, String email) async {
-    final byUid = await getById(uid);
-    if (byUid != null) return byUid;
-    return findByEmail(email);
+  /// The `users/{uid}.studentId` link, when set. Mirrors `myStudentId()` in
+  /// `firestore.rules`: the authenticated user's own `users/{uid}` doc is
+  /// always readable, so this is the authoritative way to discover which
+  /// `students` doc belongs to the session (including a pre-signup record
+  /// created by staff under an application's reference code).
+  ///
+  /// Failures are logged and treated as "no link" so a rules hiccup cannot
+  /// crash the student providers.
+  Future<String?> linkedStudentId(String uid) async {
+    try {
+      final doc = await _service.collection.firestore
+          .collection(AppConstants.usersCollection)
+          .doc(uid)
+          .get();
+      final linked = doc.data()?['studentId'] as String?;
+      return (linked == null || linked.isEmpty) ? null : linked;
+    } catch (error, stackTrace) {
+      logFirestoreError(AppConstants.usersCollection, 'get users/$uid', error, stackTrace);
+      return null;
+    }
   }
 
-  /// Stream variant of [resolveForUser], switching to the email fallback only
-  /// while `students/{uid}` does not exist.
+  Stream<String?> watchLinkedStudentId(String uid) async* {
+    try {
+      await for (final doc in _service.collection.firestore
+          .collection(AppConstants.usersCollection)
+          .doc(uid)
+          .snapshots()) {
+        final linked = doc.data()?['studentId'] as String?;
+        yield (linked == null || linked.isEmpty) ? null : linked;
+      }
+    } catch (error, stackTrace) {
+      logFirestoreError(AppConstants.usersCollection, 'watch users/$uid', error, stackTrace);
+      yield null;
+    }
+  }
+
+  Stream<StudentModel?> _safeWatchById(String id) async* {
+    try {
+      await for (final student in watchById(id)) {
+        yield student;
+      }
+    } catch (error, stackTrace) {
+      logFirestoreError(
+        AppConstants.studentsCollection,
+        'get students/$id',
+        error,
+        stackTrace,
+      );
+      yield null;
+    }
+  }
+
+  Stream<StudentModel?> _safeWatchByEmail(String email) async* {
+    try {
+      await for (final student in watchByEmail(email)) {
+        yield student;
+      }
+    } catch (error, stackTrace) {
+      logFirestoreError(
+        AppConstants.studentsCollection,
+        'query email on students',
+        error,
+        stackTrace,
+      );
+      yield null;
+    }
+  }
+
+  /// Resolves the student record for a signed-in user: first the authoritative
+  /// `users/{uid}.studentId` link (or `students/{uid}` when unlinked), then by
+  /// normalized email for an approved applicant whose student record was
+  /// created by staff before they signed up (so its doc id is not their uid).
+  /// The returned model keeps its real Firestore doc id so downstream
+  /// cohort/attendance/grade/certificate lookups use the right id.
+  Future<StudentModel?> resolveForUser(String uid, String email) async {
+    final linkedId = await linkedStudentId(uid);
+    final targetId = linkedId ?? uid;
+
+    StudentModel? byId;
+    try {
+      byId = await getById(targetId);
+    } catch (error, stackTrace) {
+      logFirestoreError(
+        AppConstants.studentsCollection,
+        'get students/$targetId',
+        error,
+        stackTrace,
+      );
+    }
+    if (byId != null) return byId;
+    // When an explicit link is set, that record is authoritative: never claim
+    // a different student by email while the link points elsewhere.
+    if (linkedId != null) return null;
+
+    try {
+      return await findByEmail(email);
+    } catch (error, stackTrace) {
+      logFirestoreError(
+        AppConstants.studentsCollection,
+        'query email on students',
+        error,
+        stackTrace,
+      );
+      return null;
+    }
+  }
+
+  /// Stream variant of [resolveForUser]. Reads `users/{uid}` for the link
+  /// first, then watches the linked `students` doc directly so a linked user
+  /// never performs a denied `get` on a non-existent `students/{uid}` doc.
   Stream<StudentModel?> watchForUser(String uid, String email) {
-    return watchById(uid).asyncExpand((byUid) {
-      if (byUid != null) return Stream.value(byUid);
-      return watchByEmail(email);
+    return watchLinkedStudentId(uid).asyncExpand((linkedId) {
+      final targetId = linkedId ?? uid;
+      return _safeWatchById(targetId).asyncExpand((byId) {
+        if (byId != null) return Stream.value(byId);
+        if (linkedId != null) return Stream.value(null);
+        return _safeWatchByEmail(email);
+      });
     });
   }
 

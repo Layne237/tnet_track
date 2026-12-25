@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/utils/firestore_error.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/models/cohort_model.dart';
 import '../../../providers/student_provider.dart';
@@ -147,12 +149,20 @@ class StudentHomeScreen extends ConsumerWidget {
         padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
         child: Center(child: CircularProgressIndicator(color: AppColors.primary)),
       ),
-      error: (error, stackTrace) => AppCard(
-        child: Text(
-          'Could not load your training. Please try again later.',
-          style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textSecondary),
-        ),
-      ),
+      error: (error, stackTrace) {
+        logFirestoreError(
+          AppConstants.cohortsCollection,
+          'currentCohortProvider (Student Home)',
+          error,
+          stackTrace,
+        );
+        return AppCard(
+          child: Text(
+            'Could not load your training. Please try again later.',
+            style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textSecondary),
+          ),
+        );
+      },
     );
   }
 

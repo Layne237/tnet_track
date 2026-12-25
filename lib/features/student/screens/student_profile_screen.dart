@@ -4,8 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/constants/app_constants.dart';
 import '../../../core/routing/app_router.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/firestore_error.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/validators.dart';
@@ -51,20 +53,30 @@ class StudentProfileScreen extends ConsumerWidget {
         child: studentAsync.when(
           data: (student) {
             if (student == null) {
+              // Signed in, but no student record has been provisioned yet
+              // (fresh sign-up, or awaiting cohort assignment by staff).
               return const EmptyState(
                 icon: Icons.person_outline,
-                title: 'Sign in to see your profile',
-                message: 'Log in to view and edit your profile.',
+                title: 'Profile not set up yet',
+                message: 'Your profile will appear here once your enrolment is confirmed.',
               );
             }
             return _ProfileBody(student: student);
           },
           loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-          error: (error, stackTrace) => const EmptyState(
-            icon: Icons.error_outline,
-            title: 'Something went wrong',
-            message: 'Could not load your profile. Please try again later.',
-          ),
+          error: (error, stackTrace) {
+            logFirestoreError(
+              AppConstants.studentsCollection,
+              'currentStudentProvider (Profile)',
+              error,
+              stackTrace,
+            );
+            return const EmptyState(
+              icon: Icons.error_outline,
+              title: 'Something went wrong',
+              message: 'Could not load your profile. Please try again later.',
+            );
+          },
         ),
       ),
     );
@@ -377,7 +389,13 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
       if (!mounted) return;
       Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile updated')));
-    } catch (error) {
+    } catch (error, stackTrace) {
+      logFirestoreError(
+        AppConstants.studentsCollection,
+        'update students/${widget.student.id} (Profile)',
+        error,
+        stackTrace,
+      );
       if (!mounted) return;
       setState(() => _errorMessage = "Couldn't save your changes. Please try again.");
     } finally {

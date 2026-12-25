@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/constants/app_constants.dart';
+import '../core/utils/firestore_error.dart';
 import '../data/models/announcement_model.dart';
 import '../data/models/attendance_model.dart';
 import '../data/models/certificate_model.dart';
@@ -59,9 +61,15 @@ final allTrainingsForStaffProvider = StreamProvider<List<TrainingModel>>((ref) {
   return ref.watch(trainingRepositoryProvider).watchAll();
 });
 
-/// A single track by id, for the public program detail screen.
+/// A single track by id, for the public program detail screen (and the
+/// student's training history / certificate / materials views).
 final trainingByIdProvider = StreamProvider.family<TrainingModel?, String>((ref, trainingId) {
-  return ref.watch(trainingRepositoryProvider).watchById(trainingId);
+  return logAndRecover(
+    AppConstants.trainingsCollection,
+    'get trainings/$trainingId',
+    ref.watch(trainingRepositoryProvider).watchById(trainingId),
+    fallback: null,
+  );
 });
 
 /// Cohorts scheduled for a given track, for the public application form's
@@ -75,7 +83,12 @@ final cohortsByTrainingProvider = StreamProvider.family<List<CohortModel>, Strin
 final myCertificatesProvider = StreamProvider<List<CertificateModel>>((ref) {
   final student = ref.watch(currentStudentProvider).valueOrNull;
   if (student == null) return Stream.value(const []);
-  return ref.watch(certificateRepositoryProvider).watchByStudent(student.id);
+  return logAndRecover(
+    AppConstants.certificatesCollection,
+    'query studentId=${student.id} on certificates',
+    ref.watch(certificateRepositoryProvider).watchByStudent(student.id),
+    fallback: const <CertificateModel>[],
+  );
 });
 
 /// The signed-in student's current cohort, or null while between programs
@@ -84,7 +97,12 @@ final currentCohortProvider = StreamProvider<CohortModel?>((ref) {
   final student = ref.watch(currentStudentProvider).valueOrNull;
   final cohortId = student?.currentCohortId;
   if (cohortId == null) return Stream.value(null);
-  return ref.watch(cohortRepositoryProvider).watchById(cohortId);
+  return logAndRecover(
+    AppConstants.cohortsCollection,
+    'get cohorts/$cohortId',
+    ref.watch(cohortRepositoryProvider).watchById(cohortId),
+    fallback: null,
+  );
 });
 
 /// Materials shared for the track of the signed-in student's current
@@ -92,7 +110,12 @@ final currentCohortProvider = StreamProvider<CohortModel?>((ref) {
 final myTrainingMaterialsProvider = StreamProvider<List<MaterialModel>>((ref) {
   final cohort = ref.watch(currentCohortProvider).valueOrNull;
   if (cohort == null) return Stream.value(const []);
-  return ref.watch(materialRepositoryProvider).watchByTraining(cohort.trainingId);
+  return logAndRecover(
+    AppConstants.materialsCollection,
+    'query trainingId=${cohort.trainingId} on materials',
+    ref.watch(materialRepositoryProvider).watchByTraining(cohort.trainingId),
+    fallback: const <MaterialModel>[],
+  );
 });
 
 /// Materials for an arbitrary track by id, for the trainer's Materials
@@ -109,7 +132,13 @@ final materialsByTrainingProvider = StreamProvider.family<List<MaterialModel>, S
 /// for other cohorts from crowding relevant ones out before filtering.
 final myAnnouncementsProvider = StreamProvider<List<AnnouncementModel>>((ref) {
   final cohort = ref.watch(currentCohortProvider).valueOrNull;
-  return ref.watch(announcementRepositoryProvider).watchRecent(limit: 100).map((all) {
+  final recent = logAndRecover(
+    AppConstants.announcementsCollection,
+    'query orderBy postedAt on announcements',
+    ref.watch(announcementRepositoryProvider).watchRecent(limit: 100),
+    fallback: const <AnnouncementModel>[],
+  );
+  return recent.map((all) {
     return all
         .where((a) => announcementTargetsCohort(a, cohortId: cohort?.id, trainingId: cohort?.trainingId))
         .toList();
@@ -160,5 +189,10 @@ final myTrackProgressProvider = Provider<TrackProgress?>((ref) {
 final myApplicationsProvider = StreamProvider<List<ApplicationModel>>((ref) {
   final student = ref.watch(currentStudentProvider).valueOrNull;
   if (student == null || student.email.isEmpty) return Stream.value(const []);
-  return ref.watch(applicationRepositoryProvider).watchByEmail(student.email);
+  return logAndRecover(
+    AppConstants.applicationsCollection,
+    'query email on applications',
+    ref.watch(applicationRepositoryProvider).watchByEmail(student.email),
+    fallback: const <ApplicationModel>[],
+  );
 });

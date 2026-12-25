@@ -66,6 +66,10 @@ service cloud.firestore {
       return /databases/$(database)/documents/students/$(id);
     }
 
+    function certificateDoc(id) {
+      return /databases/$(database)/documents/certificates/$(id);
+    }
+
     /// Auth emails are case-insensitive; student/application/user emails are
     /// normalized to lowercase. `toLowerCase()` keeps the comparison safe
     /// even when Firebase Auth preserves the typed casing in the token.
@@ -93,7 +97,7 @@ service cloud.firestore {
       return studentId == null
         || (studentId is string
           && exists(studentDoc(studentId))
-          && get(studentDoc(studentId)).data.email == normalizedAuthEmail());
+          && get(studentDoc(studentId)).data.get('email', '') == normalizedAuthEmail());
     }
 
     function teachesCohort(id) {
@@ -102,17 +106,18 @@ service cloud.firestore {
 
     function inCohort(id) {
       return signedIn() && exists(cohortDoc(id))
-        && get(cohortDoc(id)).data.studentIds.hasAny([myStudentId()]);
+        && get(cohortDoc(id)).data.get('studentIds', []).hasAny([myStudentId()]);
     }
 
     function teachesStudent(studentId) {
       return isTrainer() && exists(studentDoc(studentId))
+        && get(studentDoc(studentId)).data.get('currentCohortId', null) is string
         && teachesCohort(get(studentDoc(studentId)).data.currentCohortId);
     }
 
     function enrolledIn(trainingId) {
       return signedIn() && exists(studentDoc(myStudentId()))
-        && get(studentDoc(myStudentId())).data.enrolledTracks.hasAny([trainingId]);
+        && get(studentDoc(myStudentId())).data.get('enrolledTracks', []).hasAny([trainingId]);
     }
 
     match /users/{userId} {
@@ -197,17 +202,26 @@ service cloud.firestore {
       // normalized email matches their Auth email, or when their user doc's
       // validated studentId link points to it. They can never query another
       // person's student record.
-      allow get: if myStudentId() == studentId
+      // A `get` on a document that doesn't exist has `resource == null`;
+      // short-circuit it before evaluating `resource.data` clauses so a
+      // linked student whose uid has no own student doc gets "not found"
+      // instead of a rule evaluation error (permission-denied).
+      allow get: if (signedIn() && !exists(studentDoc(studentId)))
+        || myStudentId() == studentId
         || (signedIn() && resource.data.email == normalizedAuthEmail())
         || (activeAccount()
           && (isStaff()
-            || (isTrainer() && teachesCohort(get(studentDoc(studentId)).data.currentCohortId))
+            || (isTrainer()
+              && resource.data.get('currentCohortId', null) is string
+              && teachesCohort(resource.data.currentCohortId))
             || (resource.data.status == 'alumni'
               && resource.data.showOnAlumniWall == true
               && resource.data.wallHiddenByAdmin == false)));
       allow list: if (activeAccount()
           && (isStaff()
-            || (isTrainer() && teachesCohort(resource.data.currentCohortId))))
+            || (isTrainer()
+              && resource.data.get('currentCohortId', null) is string
+              && teachesCohort(resource.data.get('currentCohortId', null)))))
         || (signedIn() && resource.data.email == normalizedAuthEmail())
         || (resource.data.status == 'alumni'
           && resource.data.showOnAlumniWall == true
@@ -263,7 +277,10 @@ service cloud.firestore {
     }
 
     match /certificates/{certificateId} {
-      allow get, list: if activeAccount()
+      allow get: if (signedIn() && !exists(certificateDoc(certificateId)))
+        || (activeAccount()
+          && (resource.data.studentId == myStudentId() || isStaff() || teachesStudent(resource.data.studentId)));
+      allow list: if activeAccount()
         && (resource.data.studentId == myStudentId() || isStaff() || teachesStudent(resource.data.studentId));
       allow create: if activeAccount()
         && (isAdmin()
