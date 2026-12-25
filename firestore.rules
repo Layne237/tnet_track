@@ -71,7 +71,7 @@ service cloud.firestore {
     /// even when Firebase Auth preserves the typed casing in the token.
     function normalizedAuthEmail() {
       return signedIn() && request.auth.token.email is string
-        ? request.auth.token.email.toLowerCase()
+        ? request.auth.token.email.lower()
         : '';
     }
 
